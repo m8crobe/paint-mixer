@@ -1,0 +1,100 @@
+import { chromium } from '@playwright/test'
+import { createServer } from 'vite'
+import { writeFile } from 'node:fs/promises'
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 4174, strictPort: true },
+  logLevel: 'error',
+})
+await server.listen()
+let browser
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.PAINT_CHROMIUM || undefined,
+    args: ['--enable-unsafe-swiftshader'],
+  })
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+    deviceScaleFactor: 1,
+  })
+  const base = 'http://127.0.0.1:4174'
+  for (const engine of ['webgl', 'canvas']) {
+    await page.goto(base)
+    await page
+      .getByRole('button', { name: engine === 'webgl' ? 'WebGL' : 'Canvas 2D', exact: true })
+      .click()
+    const canvas = page.locator('canvas')
+    await page.evaluate(() => document.fonts.ready)
+    if (engine === 'webgl')
+      await page.screenshot({ path: 'docs/evidence/workspace.png', fullPage: true })
+    const r = await canvas.boundingBox()
+    const points = [
+      [0.32, 0.58],
+      [0.46, 0.5],
+      [0.59, 0.4],
+      [0.65, 0.5],
+      [0.54, 0.58],
+      [0.4, 0.56],
+    ]
+    await page.mouse.move(r.x + r.width * points[0][0], r.y + r.height * points[0][1])
+    await page.mouse.down()
+    for (const [x, y] of points.slice(1))
+      await page.mouse.move(r.x + r.width * x, r.y + r.height * y, { steps: 9 })
+    await page.mouse.up()
+    await canvas.screenshot({ path: 'docs/evidence/' + engine + '-stroke.png' })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await page.locator('canvas').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: 'docs/evidence/mobile.png', fullPage: true })
+  // Run in a separate empty page to avoid interference from the interactive surface.
+  await page.goto(base + '/index.html')
+  await page.evaluate(() => document.body.replaceChildren())
+  const result = await page.evaluate(async () => {
+    const { Field, W, H } = await import('/src/graphics/field.ts')
+    const { canvasRenderer } = await import('/src/graphics/canvas.ts')
+    const { webglRenderer } = await import('/src/graphics/webgl.ts')
+    const samples = { canvas: [], webgl: [] },
+      stats = {}
+    let device = ''
+    for (const mode of ['canvas', 'webgl', 'webgl', 'canvas', 'canvas', 'webgl']) {
+      const f = new Field()
+      f.seed()
+      const c = document.createElement('canvas')
+      c.width = W
+      c.height = H
+      document.body.append(c)
+      const render = (mode === 'canvas' ? canvasRenderer : webglRenderer)(c, f)
+      const gl = mode === 'webgl' ? c.getContext('webgl2') : null,
+        ctx = mode === 'canvas' ? c.getContext('2d') : null
+      const info = gl?.getExtension('WEBGL_debug_renderer_info')
+      if (info) device = gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
+      const pixel = new Uint8Array(4)
+      for (let n = -8; n < 40; n++) {
+        const phase = (n + 8) * 0.14,
+          x = W * 0.5 + Math.sin(phase) * 50,
+          y = H * 0.5 + Math.cos(phase) * 31
+        const start = performance.now()
+        f.stroke(x, y, Math.cos(phase) * 7, -Math.sin(phase) * 4, mode === 'webgl')
+        render.draw()
+        if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+        if (ctx) ctx.getImageData(0, 0, 1, 1)
+        if (n >= 0) samples[mode].push(performance.now() - start)
+      }
+      render.dispose()
+      c.remove()
+    }
+    for (const mode of Object.keys(samples)) {
+      const sorted = [...samples[mode]].sort((a, b) => a - b)
+      const at = (p) => +sorted[Math.ceil(sorted.length * p) - 1].toFixed(2)
+      stats[mode] = { samples: sorted.length, p50_ms: at(0.5), p95_ms: at(0.95) }
+    }
+    return { grid: [W, H], device, stats, raw_ms: samples }
+  })
+  result.chromium = browser.version()
+  await writeFile('docs/evidence/benchmark.json', JSON.stringify(result, null, 2) + '\n')
+  console.log(result.stats, result.device)
+} finally {
+  await browser?.close()
+  await server.close()
+}

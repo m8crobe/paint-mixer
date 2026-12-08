@@ -21,22 +21,26 @@ export function canvasRenderer(canvas: HTMLCanvasElement, field: Field): Rendere
             h = d[k]
           const grain = ((((x * 1597) ^ (y * 5171) ^ (x * y * 13)) & 15) / 15) * 2.9
           const bg = [238 + grain, 235 + grain, 226 + grain]
-          const behind = y > 3 && x > 2 ? d[k - W * 12 - 8] : 0
-          if (h < 0.035) {
-            for (let c = 0; c < 3; c++) out[k + c] = bg[c] - Math.min(24, behind * 5)
+          const height = (dx: number, dy: number) =>
+            d[(Math.min(H - 1, Math.max(0, y + dy)) * W + Math.min(W - 1, Math.max(0, x + dx))) * 4]
+          const shadow = Math.min(1, height(-1, -2) / 5) * 6 + Math.min(1, height(-2, -4) / 8) * 5
+          if (h < 0.003) {
+            for (let c = 0; c < 3; c++) out[k + c] = bg[c] - shadow
             out[k + 3] = 255
             continue
           }
-          const gx = (d[k + 4] || 0) - (d[k - 4] || 0),
-            gy = (d[k + W * 4] || 0) - (d[k - W * 4] || 0)
-          const slope = (gx * 0.48 + gy * 0.86) / Math.sqrt(1 + gx * gx + gy * gy)
-          const shade = 0.96 + 0.31 * slope,
-            spec = Math.max(0, slope) ** 4 * 80
+          const gx = (height(2, 0) - height(-2, 0)) * 0.4,
+            gy = (height(0, 2) - height(0, -2)) * 0.4
+          const invLength = 1 / Math.sqrt(1 + gx * gx + gy * gy)
+          const diffuse = Math.max(0, (0.5 * gx + 0.6 * gy + 0.63) * invLength)
+          const shade = 0.59 + 0.49 * diffuse
+          const sheen = Math.max(0, (0.28 * gx + 0.33 * gy + 0.9) * invLength) ** 10
+          const spec = sheen * (7 + 15 * Math.min(1, h / 4))
+          const alpha = 1 - Math.exp(-1.85 * h)
           for (let c = 0; c < 3; c++) {
             const ks = d[k + 1 + c],
               v = ks < 256 ? lookup[Math.round(ks * 64)] : reflect(ks)
-            const alpha = Math.min(1, h * 3)
-            out[k + c] = bg[c] * (1 - alpha) + (v * shade + spec + grain * 0.55) * alpha
+            out[k + c] = (bg[c] - shadow) * (1 - alpha) + (v * shade + spec + grain * 0.22) * alpha
           }
           out[k + 3] = 255
         }

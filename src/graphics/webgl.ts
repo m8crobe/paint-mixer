@@ -17,23 +17,28 @@ void main(){
  vec4 m=cell(p);
  float grain=fract(sin(dot(vec2(p),vec2(43.718,21.355)))*43758.5453);
  vec3 plate=vec3(.934,.921,.889)+(grain-.5)*.015;
+ // Several offsets approximate the penumbra of a broad studio light.
  float shadow=0.;
  for(int i=1;i<=8;i++){
-   float h=cell(p-ivec2(i/2,i)).r;
-   shadow=max(shadow,clamp((h-float(i)*.49)*.052,0.,.28));
+   float blocker=cell(p-ivec2((i+1)/2,i)).r;
+   shadow+=smoothstep(float(i)*.14,float(i)*.14+2.,blocker)*.030;
  }
  plate*=1.-shadow;
- if(m.r<.025){outputColor=vec4(plate,1.);return;}
- float gx=(cell(p+ivec2(1,0)).r-cell(p-ivec2(1,0)).r)*.71;
- float gy=(cell(p+ivec2(0,1)).r-cell(p-ivec2(0,1)).r)*.71;
- vec3 n=normalize(vec3(-gx,-gy,1.)),light=normalize(vec3(-.52,-.77,.91));
+ if(m.r<.003){outputColor=vec4(plate,1.);return;}
+ // Average slopes over a short footprint, preserving soft shoulders on a dab.
+ vec2 gradient=vec2(cell(p+ivec2(2,0)).r-cell(p-ivec2(2,0)).r,
+                    cell(p+ivec2(0,2)).r-cell(p-ivec2(0,2)).r)*.25;
+ vec3 n=normalize(vec3(-gradient*1.65,1.));
+ vec3 light=normalize(vec3(-.60,-.72,.77));
  float diffuse=max(0.,dot(n,light));
- vec3 halfVector=normalize(light+vec3(.10,-.1,1.));
- float gloss=pow(max(0.,dot(n,halfVector)),21.);
+ vec3 halfVector=normalize(light+vec3(0.,0.,1.));
+ float wetness=smoothstep(.3,4.,m.r);
+ float facing=max(0.,dot(n,halfVector));
+ float sheen=.025*pow(facing,6.)+.10*wetness*pow(facing,18.);
  vec3 ks=max(m.gba,vec3(0.));
  vec3 pigment=1./(1.+ks+sqrt(ks*(ks+2.)));
- vec3 color=pigment*(.73+.34*diffuse)+vec3(.24,.225,.215)*gloss+(grain-.5)*.012;
- float coverage=smoothstep(.025,.37,m.r);
+ vec3 color=pigment*(.59+.49*diffuse)+vec3(1.,.97,.92)*sheen+(grain-.5)*.005;
+ float coverage=1.-exp(-1.85*m.r);
  outputColor=vec4(mix(plate,color,coverage),1.);
 }`
 export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer {

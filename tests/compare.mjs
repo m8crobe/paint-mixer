@@ -1,6 +1,8 @@
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+const evidence = 'docs/evidence/acrylic/after'
+await mkdir(evidence, { recursive: true })
 const server = await createServer({
   server: { host: '127.0.0.1', port: 4174, strictPort: true },
   logLevel: 'error',
@@ -25,7 +27,7 @@ try {
     const canvas = page.locator('canvas')
     await page.evaluate(() => document.fonts.ready)
     if (engine === 'webgl')
-      await page.screenshot({ path: 'docs/evidence/workspace.png', fullPage: true })
+      await page.screenshot({ path: evidence + '/workspace.png', fullPage: true })
     const r = await canvas.boundingBox()
     const points = [
       [0.32, 0.58],
@@ -40,13 +42,13 @@ try {
     for (const [x, y] of points.slice(1))
       await page.mouse.move(r.x + r.width * x, r.y + r.height * y, { steps: 9 })
     await page.mouse.up()
-    await canvas.screenshot({ path: 'docs/evidence/' + engine + '-stroke.png' })
+    await canvas.screenshot({ path: evidence + '/' + engine + '-stroke.png' })
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.locator('canvas').waitFor()
   await page.evaluate(() => document.fonts.ready)
-  await page.screenshot({ path: 'docs/evidence/mobile.png', fullPage: true })
+  await page.screenshot({ path: evidence + '/mobile.png', fullPage: true })
   // Run in a separate empty page to avoid interference from the interactive surface.
   await page.goto(base + '/index.html')
   await page.evaluate(() => document.body.replaceChildren())
@@ -92,7 +94,7 @@ try {
     return { grid: [W, H], device, stats, raw_ms: samples }
   })
   result.chromium = browser.version()
-  await writeFile('docs/evidence/benchmark.json', JSON.stringify(result, null, 2) + '\n')
+  await writeFile(evidence + '/benchmark.json', JSON.stringify(result, null, 2) + '\n')
   console.log(result.stats, result.device)
 } finally {
   await browser?.close()

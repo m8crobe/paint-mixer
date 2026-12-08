@@ -61,3 +61,50 @@ test('cross-boundary stirring reduces pigment concentration variance', () => {
   }
   assert.ok(variance() < before * 0.99)
 })
+
+for (const fold of [false, true]) {
+  test('one straight pull spreads a dab into a thinner bed with raised sides, fold=' + fold, () => {
+    const field = new Field()
+    field.deposit(260, 200, '#EF6546', 12)
+    function measure() {
+      let footprint = 0,
+        bed = 0,
+        sides = 0
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const height = field.data[(y * W + x) * 4]
+          if (height > 0.2) footprint++
+          const across = Math.abs(y - 200)
+          if (across < 8 && x >= 235 && x < 275) bed += height
+          if (across > 23 && across < 40 && x >= 240 && x < 335) sides += height
+        }
+      return { footprint, bed, sides }
+    }
+    const before = measure()
+    field.stroke(345, 200, 120, 0, fold)
+    const after = measure()
+    assert.ok(after.footprint > before.footprint * 1.1)
+    assert.ok(after.bed < before.bed * 0.5)
+    assert.ok(after.sides > before.sides * 1.2)
+    close(totals(field)[0] / VOLUME_PER_GRAM, 12)
+  })
+}
+
+test('reloading the sample reproduces the three deposits after another pour', () => {
+  const field = new Field()
+  field.seed()
+  const initial = field.data.slice()
+  field.deposit(250, 200, '#C87E9A', 4)
+  field.seed()
+  assert.deepEqual(field.data, initial)
+})
+
+test('a full knife pass along and into an edge preserves all pigment', () => {
+  const field = new Field()
+  field.deposit(7, 3, '#EF6546', 12)
+  field.deposit(26, 9, '#425FB3', 8)
+  const initial = totals(field)
+  field.stroke(0, 0, -46, -15, true)
+  field.stroke(0, 60, 0, 60, false)
+  totals(field).forEach((value, band) => close(value, initial[band]))
+})

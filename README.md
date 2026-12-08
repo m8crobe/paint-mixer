@@ -2,7 +2,7 @@
 
 안료의 무게를 정하고 스파출라로 직접 섞는 디지털 조색 스튜디오다. 캔버스의 두께와 지역별 색 농도는 손을 움직인 경로에 따라 변한다. 배합표는 같은 안료를 전부 균일하게 섞었을 때의 색을 계산한다.
 
-![초기 샘플을 띄운 Paint Mixer 작업 화면](docs/evidence/workspace.png)
+![초기 샘플을 띄운 Paint Mixer 작업 화면](docs/evidence/acrylic/after/workspace.png)
 
 ## 실행
 
@@ -35,7 +35,7 @@ npm run test:e2e
 npm run compare
 ```
 
-Linux에서 브라우저 시스템 라이브러리도 필요하면 Playwright의 `install --with-deps chromium`을 사용할 수 있다. 이미 설치된 Chromium을 사용하려면 `PAINT_CHROMIUM=/usr/bin/chromium`을 환경 변수로 지정한다. E2E는 빌드된 앱을 4173에서 서빙하며, 비교 스크립트는 4174에서 격리된 실험을 실행하고 `docs/evidence`의 캡처와 측정값을 갱신한다.
+Linux에서 브라우저 시스템 라이브러리도 필요하면 Playwright의 `install --with-deps chromium`을 사용할 수 있다. 이미 설치된 Chromium을 사용하려면 `PAINT_CHROMIUM=/usr/bin/chromium`을 환경 변수로 지정한다. E2E는 빌드된 앱을 4173에서 서빙하며, 비교 스크립트는 4174에서 격리된 실험을 실행하고 `docs/evidence/acrylic/after`의 캡처와 측정값을 갱신한다.
 
 ## 프로젝트 안내
 

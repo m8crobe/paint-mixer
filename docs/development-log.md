@@ -47,7 +47,7 @@
 
 **관련 커밋** — [첫 Canvas 검증 d540eb3](https://github.com/m8crobe/paint-mixer/commit/d540eb3) · [두 엔진과 검증 코드 c50d0d7](https://github.com/m8crobe/paint-mixer/commit/c50d0d7). 이 문서와 캡처의 커밋은 `git log -1 -- docs/development-log.md`로 확인할 수 있다.
 
-## 2026-12-09 KST · 아크릴 표면과 스파출라 · OpenAI Codex / GPT-6.2 Astra
+## 2026-12-08 KST · 아크릴 표면과 스파출라 · OpenAI Codex / GPT-6.2 Astra
 
 이번 작업의 사용자 요청은 1회였다. 초기 샘플, 투입 높이 분포, 칼날의 압력 분포와 두 엔진의 조명을 수정했다. 실제 아크릴 사진에서는 덩어리 전체보다 굽은 어깨의 일부에 반사가 모이고, 뾰족해진 끝으로 갈수록 두께가 달라지는 점을 참고했다. 캔버스의 각 픽셀은 현재 물감장의 높이와 흡수계수로 계산한다. [시각 참고 사진 — Pyrrole Red Dab](https://commons.wikimedia.org/wiki/File:Pyrrole_Red_Dab.JPG)
 

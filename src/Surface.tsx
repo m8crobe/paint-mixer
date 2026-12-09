@@ -45,6 +45,10 @@ export function Surface({
       node.style.top = (y / H) * 100 + '%'
       node.style.backgroundColor = hex
       flight?.cancel()
+      if (active.current?.mode === 'pour') {
+        node.dataset.pouring = 'true'
+        return
+      }
       flight = node.animate(
         [
           { transform: 'translate(-50%,-34px) scale(.65,1.12)', opacity: 0.8 },
@@ -63,6 +67,7 @@ export function Surface({
     if (timer.current !== null) clearInterval(timer.current)
     timer.current = null
     active.current = null
+    if (bead.current) delete bead.current.dataset.pouring
   }
   useEffect(() => {
     const c = canvas.current!
@@ -76,13 +81,22 @@ export function Surface({
     try {
       const renderer = (engine === 'webgl' ? webglRenderer : canvasRenderer)(c, field)
       renderer.draw()
-      draw.current = () => {
-        if (!frame)
-          frame = requestAnimationFrame(() => {
-            frame = 0
-            renderer.draw()
-          })
+      c.dataset.flow = field.moving ? 'moving' : 'settled'
+      let lastStep = performance.now()
+      const tick = (now: number) => {
+        frame = 0
+        if (field.moving && now - lastStep >= 1000 / 30) {
+          field.advance()
+          lastStep = now - ((now - lastStep) % (1000 / 30))
+        }
+        renderer.draw()
+        c.dataset.flow = field.moving ? 'moving' : 'settled'
+        if (field.moving) frame = requestAnimationFrame(tick)
       }
+      draw.current = () => {
+        if (!frame) frame = requestAnimationFrame(tick)
+      }
+      if (field.moving) draw.current()
       window.addEventListener('blur', end)
       return () => {
         end()

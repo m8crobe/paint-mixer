@@ -1,9 +1,12 @@
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { createServer } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
-const evidence = 'docs/evidence/acrylic/after'
+const [revision = 'after', root = process.cwd()] = process.argv.slice(2)
+if (!['before', 'after'].includes(revision)) throw Error('Choose before or after')
+const evidence = 'docs/evidence/liquid/' + revision
 await mkdir(evidence, { recursive: true })
 const server = await createServer({
+  root,
   server: { host: '127.0.0.1', port: 4174, strictPort: true },
   logLevel: 'error',
 })
@@ -26,6 +29,7 @@ try {
       .click()
     const canvas = page.locator('canvas')
     await page.evaluate(() => document.fonts.ready)
+    if (revision === 'after') await expect(canvas).toHaveAttribute('data-flow', 'settled')
     if (engine === 'webgl')
       await page.screenshot({ path: evidence + '/workspace.png', fullPage: true })
     const r = await canvas.boundingBox()
@@ -42,15 +46,20 @@ try {
     for (const [x, y] of points.slice(1))
       await page.mouse.move(r.x + r.width * x, r.y + r.height * y, { steps: 9 })
     await page.mouse.up()
+    if (revision === 'after') await expect(canvas).toHaveAttribute('data-flow', 'settled')
     await canvas.screenshot({ path: evidence + '/' + engine + '-stroke.png' })
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.locator('canvas').waitFor()
+  if (revision === 'after')
+    await expect(page.locator('canvas')).toHaveAttribute('data-flow', 'settled')
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: evidence + '/mobile.png', fullPage: true })
   // Run in a separate empty page to avoid interference from the interactive surface.
   await page.goto(base + '/index.html')
+  if (revision === 'after')
+    await expect(page.locator('canvas')).toHaveAttribute('data-flow', 'settled')
   await page.evaluate(() => document.body.replaceChildren())
   const result = await page.evaluate(async () => {
     const { Field, W, H } = await import('/src/graphics/field.ts')
@@ -61,7 +70,9 @@ try {
     let device = ''
     for (const mode of ['canvas', 'webgl', 'webgl', 'canvas', 'canvas', 'webgl']) {
       const f = new Field()
-      f.seed()
+      f.deposit(0.65 * W, 0.48 * H, '#D62F3B', 16)
+      f.deposit(0.51 * W, 0.48 * H, '#008FCB', 9)
+      while (f.moving) f.advance()
       const c = document.createElement('canvas')
       c.width = W
       c.height = H
@@ -74,10 +85,11 @@ try {
       const pixel = new Uint8Array(4)
       for (let n = -8; n < 40; n++) {
         const phase = (n + 8) * 0.14,
-          x = W * 0.5 + Math.sin(phase) * 50,
+          x = W * 0.57 + Math.sin(phase) * 50,
           y = H * 0.5 + Math.cos(phase) * 31
         const start = performance.now()
         f.stroke(x, y, Math.cos(phase) * 7, -Math.sin(phase) * 4, mode === 'webgl')
+        if (f.moving) f.advance()
         render.draw()
         if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
         if (ctx) ctx.getImageData(0, 0, 1, 1)
@@ -94,6 +106,9 @@ try {
     return { grid: [W, H], device, stats, raw_ms: samples }
   })
   result.chromium = browser.version()
+  result.revision = revision
+  result.workload =
+    '16 g red + 9 g cyan; stroke, active film step if present, draw and 1 px synchronous readback'
   await writeFile(evidence + '/benchmark.json', JSON.stringify(result, null, 2) + '\n')
   console.log(result.stats, result.device)
 } finally {

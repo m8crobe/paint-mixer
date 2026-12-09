@@ -108,3 +108,115 @@ test('a full knife pass along and into an edge preserves all pigment', () => {
   field.stroke(0, 60, 0, 60, false)
   totals(field).forEach((value, band) => close(value, initial[band]))
 })
+
+function settle(field: Field) {
+  let ticks = 0
+  while (field.moving && ticks < 90) {
+    field.advance()
+    ticks++
+  }
+  assert.ok(ticks > 0 && !field.moving, 'a disturbed film must come to rest')
+}
+function profile(field: Field) {
+  let wetCells = 0,
+    peak = 0
+  for (let k = 0; k < field.data.length; k += 4) {
+    const h = field.data[k]
+    assert.ok(Number.isFinite(h) && h >= 0)
+    if (h > 0.2) wetCells++
+    peak = Math.max(peak, h)
+  }
+  return { wetCells, peak }
+}
+test('a pour spreads after release and a refill grows without hollowing out the middle', () => {
+  const field = new Field(),
+    x = 442,
+    y = 194
+  field.deposit(x, y, '#D62F3B', 10)
+  const deposited = profile(field),
+    mass = totals(field)
+  settle(field)
+  const rested = profile(field)
+  assert.ok(rested.wetCells > deposited.wetCells && rested.peak < deposited.peak)
+  totals(field).forEach((v, c) => close(v, mass[c]))
+  for (let i = 0; i < 20; i++) {
+    field.deposit(x, y, '#D62F3B', 0.3)
+    for (let t = 0; t < 3; t++) field.advance()
+  }
+  settle(field)
+  const refilled = profile(field)
+  assert.ok(refilled.wetCells > rested.wetCells && refilled.peak > rested.peak)
+  assert.ok(field.data[(y * W + x) * 4] > 0.8 * refilled.peak)
+  totals(field).forEach((v, c) => close(v, 1.6 * mass[c]))
+  const still = field.data.slice()
+  field.advance()
+  assert.deepEqual(field.data, still)
+})
+test('separate wet fronts meet under flow and retain all three absorption bands', () => {
+  const field = new Field(),
+    y = 170,
+    left = 220,
+    right = 314
+  field.deposit(left, y, '#ECA955', 2)
+  field.deposit(right, y, '#459BD6', 2)
+  const dryGap = () => {
+    for (let x = left; x <= right; x++) if (field.data[(y * W + x) * 4] < 0.2) return true
+    return false
+  }
+  assert.ok(dryGap())
+  const before = totals(field)
+  settle(field)
+  assert.equal(dryGap(), false)
+  field.stroke(right + 10, y, right - left + 20, 0, true)
+  settle(field)
+  totals(field).forEach((v, c) => close(v, before[c]))
+  field.deposit(0, 0, '#302244', 2)
+  field.clear()
+  assert.equal(field.moving, false)
+  field.advance()
+  assert.equal(totals(field)[0], 0)
+})
+
+test('refolding a two-colour pool progressively reduces its mass-weighted concentration variance', (t) => {
+  const f = new Field()
+  f.deposit(0.65 * W, 0.48 * H, '#D62F3B', 16)
+  f.deposit(0.51 * W, 0.48 * H, '#008FCB', 9)
+  settle(f)
+  const before = totals(f)
+  const mean = before[2] / before[0]
+  function variance() {
+    let sum = 0
+    for (let k = 0; k < f.data.length; k += 4) sum += f.data[k] * (f.data[k + 2] - mean) ** 2
+    return sum / before[0]
+  }
+  const path = [
+    [0.49, 0.48],
+    [0.52, 0.53],
+    [0.58, 0.47],
+    [0.65, 0.41],
+    [0.7, 0.46],
+  ]
+  const initial = variance()
+  let first = 0
+  for (let pass = 0; pass < 7; pass++) {
+    const points = (pass % 2 ? [...path].reverse() : path).map(([x, y], i) => [
+      x * W,
+      (y + (pass === 0 ? 0 : (i === 2 ? 0.1 : 0.025) * (pass % 2 ? 1 : -1))) * H,
+    ])
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i]
+      f.stroke(x, y, x - points[i - 1][0], y - points[i - 1][1], true)
+    }
+    settle(f)
+    if (pass === 0) first = variance() / initial
+  }
+  const seventh = variance() / initial
+  assert.ok(first < 1 && seventh < first)
+  totals(f).forEach((v, c) => close(v, before[c]))
+  t.diagnostic(
+    'Relative concentration variance, initial / one / seven strokes = 1 / ' +
+      first.toFixed(4) +
+      ' / ' +
+      seventh.toFixed(4),
+  )
+})

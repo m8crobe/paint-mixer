@@ -1,0 +1,100 @@
+export type Region = { left: number; top: number; right: number; bottom: number }
+
+// A depth-averaged, overdamped film. Face flux consists of a transient pour
+// impulse and a downhill pressure term. Each face transfers pigment with volume.
+export class FilmFlow {
+  private impulseX: Float32Array
+  private impulseY: Float32Array
+  private region: Region | null = null
+  private ticks = 0
+  constructor(
+    private width: number,
+    private height: number,
+  ) {
+    this.impulseX = new Float32Array(width * height)
+    this.impulseY = new Float32Array(width * height)
+  }
+  get moving() {
+    return this.ticks > 0
+  }
+  reset() {
+    this.impulseX.fill(0)
+    this.impulseY.fill(0)
+    this.region = null
+    this.ticks = 0
+  }
+  wake(left: number, top: number, right: number, bottom: number) {
+    const old = this.region
+    this.region = {
+      left: Math.max(0, Math.min(old?.left ?? this.width, Math.floor(left) - 12)),
+      top: Math.max(0, Math.min(old?.top ?? this.height, Math.floor(top) - 12)),
+      right: Math.min(this.width, Math.max(old?.right ?? 0, Math.ceil(right) + 13)),
+      bottom: Math.min(this.height, Math.max(old?.bottom ?? 0, Math.ceil(bottom) + 13)),
+    }
+    this.ticks = 26
+  }
+  impact(x: number, y: number, radius: number, strength: number) {
+    const reach = radius * 1.65
+    this.wake(x - reach, y - reach, x + reach, y + reach)
+    for (let j = Math.max(0, Math.floor(y - reach)); j < Math.min(this.height, y + reach); j++) {
+      for (let i = Math.max(0, Math.floor(x - reach)); i < Math.min(this.width, x + reach); i++) {
+        const u = (i - x) / radius,
+          v = (j - y) / radius
+        const weight = Math.max(0, 1 - (u * u + v * v) / 2.72)
+        const k = j * this.width + i
+        this.impulseX[k] = this.impulseX[k] * 0.65 + u * weight * 0.68 * strength
+        this.impulseY[k] = this.impulseY[k] * 0.65 + v * weight * 0.68 * strength
+      }
+    }
+  }
+  // One 30 Hz simulation step. Alternate traversal to cancel scan bias.
+  step(d: Float32Array): Region | null {
+    if (!this.region || !this.ticks) return null
+    const box = this.region,
+      forward = this.ticks % 2 === 0,
+      sign = forward ? 1 : -1
+    const mobility = Math.min(1, this.ticks / 8)
+    const exchange = (a: number, b: number, drift: number, weight: number) => {
+      const ha = d[a],
+        hb = d[b]
+      if (ha + hb < 0.001) return
+      const slope = ha - hb
+      const pinning = ha < 0.12 || hb < 0.12 ? 0.2 : 0.042
+      const pressure = Math.sign(slope) * Math.max(0, Math.abs(slope) - pinning)
+      const flux = weight * (0.34 * pressure + drift * (drift > 0 ? ha : hb))
+      const from = flux > 0 ? a : b,
+        to = flux > 0 ? b : a
+      const volume = Math.min(d[from] * 0.52, Math.abs(flux))
+      if (volume < 0.00001) return
+      const old = d[to],
+        total = old + volume
+      for (let c = 1; c <= 3; c++) d[to + c] += ((d[from + c] - d[to + c]) * volume) / total
+      d[to] = total
+      d[from] -= volume
+    }
+    // Fade the solver out through a halo when an older pool crosses the
+    // work rectangle. A hard no-flux wall here leaves a visible square.
+    const edgeWeight = (p: number, lo: number, hi: number, limit: number) => {
+      const distance = Math.min(lo === 0 ? 20 : p - lo, hi === limit ? 20 : hi - 1 - p)
+      const t = Math.min(1, distance / 20)
+      return t * t * (3 - 2 * t)
+    }
+    for (let row = box.top; row < box.bottom; row++) {
+      const j = forward ? row : box.bottom - 1 - (row - box.top)
+      const rowWeight = mobility * edgeWeight(j, box.top, box.bottom, this.height)
+      for (let col = box.left; col < box.right; col++) {
+        const i = forward ? col : box.right - 1 - (col - box.left),
+          k = j * this.width + i
+        const weight = rowWeight * edgeWeight(i, box.left, box.right, this.width)
+        if (col + 1 < box.right)
+          exchange(k * 4, (k + sign) * 4, sign * this.impulseX[k] * 0.64, weight)
+        if (row + 1 < box.bottom)
+          exchange(k * 4, (k + sign * this.width) * 4, sign * this.impulseY[k] * 0.64, weight)
+        this.impulseX[k] *= 0.86
+        this.impulseY[k] *= 0.86
+      }
+    }
+    if (--this.ticks === 0) this.reset()
+    return box
+  }
+}

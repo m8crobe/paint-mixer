@@ -20,8 +20,9 @@ test('engine switch, pointer mixing, full canvas and ratio preservation', async 
     const toggle = page.getByRole('button', { name, exact: true })
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    const c = page.locator('canvas'),
-      before = await c.screenshot()
+    const c = page.locator('canvas')
+    await expect(c).toHaveAttribute('data-flow', 'settled')
+    const before = await c.screenshot()
     await drag(page)
     expect((await c.screenshot()).equals(before)).toBe(false)
     await expect(page.locator('.surface-foot')).toContainText('26.0 g')
@@ -179,6 +180,7 @@ test.describe('touch', () => {
       parseFloat(await page.locator('.surface-foot .mono').innerText()),
     ).toBeGreaterThan(26.3)
     await page.getByRole('button', { name: /^Spatula/ }).tap()
+    await expect(page.locator('canvas')).toHaveAttribute('data-flow', 'settled')
     const before = await page.locator('canvas').screenshot()
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
@@ -210,6 +212,7 @@ test('partial redraw matches a full reconstruction in each engine', async ({
     await page.getByRole('button', { name: engine, exact: true }).click()
     await drag(page)
     const canvas = page.locator('canvas')
+    await expect(canvas).toHaveAttribute('data-flow', 'settled')
     const partial = await canvas.screenshot()
     await page.getByRole('button', { name: other, exact: true }).click()
     await page.getByRole('button', { name: engine, exact: true }).click()
@@ -236,4 +239,37 @@ test('invalid saved swatches and denied clipboard leave paint controls usable', 
   await page.getByLabel('Increase amount').click()
   await page.getByRole('button', { name: 'Dispense paint' }).click()
   await expect(page.locator('.recipe-head')).toContainText('32.0 g')
+})
+
+test('a released pour keeps spreading at fixed weight and then sleeps', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Canvas 2D', exact: true }).click()
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await page.getByRole('button', { name: /^Pour/ }).click()
+  const canvas = page.locator('canvas')
+  const bounds = (await canvas.boundingBox())!
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(new Date(now + 1000))
+  await page.mouse.move(
+    bounds.x + bounds.width * 0.52,
+    bounds.y + bounds.height * 0.48,
+  )
+  await page.mouse.down()
+  await page.clock.runFor(300)
+  await page.mouse.up()
+  const weight = page.locator('.surface-foot .mono')
+  await expect(weight).toHaveText('1.2 g')
+  await expect(canvas).toHaveAttribute('data-flow', 'moving')
+  const released = await canvas.screenshot()
+  await page.clock.runFor(1600)
+  await expect(canvas).toHaveAttribute('data-flow', 'settled')
+  const settled = await canvas.screenshot()
+  expect(settled.equals(released)).toBe(false)
+  await page.clock.runFor(500)
+  expect((await canvas.screenshot()).equals(settled)).toBe(true)
+  await expect(weight).toHaveText('1.2 g')
 })

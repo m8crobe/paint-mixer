@@ -1,4 +1,5 @@
 import { absorb, rgb, sample, type RGB } from '../color'
+import { FilmFlow } from './flow'
 export const W = 680,
   H = 404
 export const VOLUME_PER_GRAM = 5000
@@ -7,40 +8,25 @@ const smooth = (x: number) => {
   const t = clamp(x)
   return t * t * (3 - 2 * t)
 }
-// Interpolate a small, seeded lattice over one dab. It perturbs the
-// perimeter and a single lifted fold without stamping a repeating texture.
-function grainPatch(seed: number) {
-  const knots = new Float32Array(81)
-  let bits = seed | 0
-  for (let i = 0; i < knots.length; i++) {
-    bits = (Math.imul(bits, 1664525) + 1013904223) | 0
-    knots[i] = (bits >>> 0) / 2147483648 - 1
-  }
-  return (x: number, y: number) => {
-    const px = Math.max(0, Math.min(7.99, x + 4)),
-      py = Math.max(0, Math.min(7.99, y + 4))
-    const ix = Math.floor(px),
-      iy = Math.floor(py),
-      k = iy * 9 + ix
-    const fx = smooth(px - ix),
-      fy = smooth(py - iy)
-    const upper = knots[k] * (1 - fx) + knots[k + 1] * fx
-    const lower = knots[k + 9] * (1 - fx) + knots[k + 10] * fx
-    return upper * (1 - fy) + lower * fy
-  }
-}
 const coeff = (hex: string) => rgb(hex).map(absorb) as RGB
 // RGBA-like cells store height and local K/S in three bands.
 export class Field {
   data = new Float32Array(W * H * 4)
-  private dropCount = 0
+  private flow = new FilmFlow(W, H)
+  get moving() {
+    return this.flow.moving
+  }
+  advance() {
+    const box = this.flow.step(this.data)
+    if (box) this.invalidate(box.left, box.top, box.right, box.bottom)
+  }
   private scratch = new Float32Array(this.data.length)
   private dirty: { left: number; top: number; right: number; bottom: number } | null = null
   private invalidate(left: number, top: number, right: number, bottom: number) {
     const old = this.dirty
     this.dirty = {
-      left: Math.max(0, Math.min(old?.left ?? W, Math.floor(left) - 2)),
-      top: Math.max(0, Math.min(old?.top ?? H, Math.floor(top) - 2)),
+      left: Math.max(0, Math.min(old?.left ?? W, Math.floor(left) - 16)),
+      top: Math.max(0, Math.min(old?.top ?? H, Math.floor(top) - 10)),
       right: Math.min(W, Math.max(old?.right ?? 0, Math.ceil(right) + 9)),
       bottom: Math.min(H, Math.max(old?.bottom ?? 0, Math.ceil(bottom) + 9)),
     }
@@ -51,22 +37,24 @@ export class Field {
     return rect
   }
   clear() {
-    this.dropCount = 0
+    this.flow.reset()
     this.data.fill(0)
     this.invalidate(0, 0, W, H)
   }
   deposit(x: number, y: number, hex: string, grams: number) {
     const color = coeff(hex)
     const center = (Math.round(y) * W + Math.round(x)) * 4
-    const spread = 1 + Math.min(0.8, Math.sqrt(this.data[center]) * 0.085)
-    const radius = (3 + 22 * Math.cbrt(grams)) * spread
-    // A reproducible orientation per pour. No spatially repeating relief.
-    const variation = this.dropCount++ * 2.39996 + x * 0.017 + y * 0.011
-    const cos = Math.cos(variation),
-      sin = Math.sin(variation)
-    const skew = 0.13 + 0.17 * sin,
-      bulge = 0.13 * cos
-    const shape = grainPatch(Math.round(variation * 14577))
+    const wetness = Math.min(1.9, Math.sqrt(this.data[center]) * 0.54)
+    const radius = 4 + 30 * Math.cbrt(grams) + wetness * (26 + 4 * Math.cbrt(grams))
+    // Keep a few broad asymmetries in the footprint. The interior is a
+    // continuous shallow dome with a rounded contact line.
+    const angle = x * 0.027 + y * 0.016
+    const cos = Math.cos(angle),
+      sin = Math.sin(angle)
+    const chargeDepth = (grams * VOLUME_PER_GRAM) / (Math.PI * radius * radius * 0.66)
+    const impulse = chargeDepth / (chargeDepth + this.data[center])
+    this.flow.impact(x, y, radius * (1 + 0.48 * wetness), impulse)
+    const wetFraction = Math.min(0.85, wetness)
     const reach = Math.ceil(radius * 1.7)
     const left = Math.max(0, Math.floor(x - reach)),
       right = Math.min(W - 1, Math.ceil(x + reach))
@@ -78,23 +66,17 @@ export class Field {
       for (let i = left; i <= right; i++) {
         const rx = (i - x) / radius,
           ry = (j - y) / radius
-        const u = (rx * cos + ry * sin) / 1.25,
-          v = (-rx * sin + ry * cos) / 0.83
-        // The pour settles off centre. Its narrowing end bends as the tip lifts.
-        const irregular = shape(2.2 * u, 2.2 * v)
-        const cross = v - skew * (u * u - 0.27) + 0.1 * u + 0.15 * irregular
-        const width = 1 - 0.3 * u + bulge * (1 - u * u)
-        const edge = 1 - u * u - (cross / width) ** 2 + 0.18 * irregular
+        const u = (rx * cos + ry * sin) / 1.18
+        const v = (-rx * sin + ry * cos) / 0.9
+        const bend = 0.26 * (u * u - 0.25) + 0.11 * u
+        const cross = (v - bend) / (1 - 0.19 * u + 0.07 * cos * (1 - u * u))
+        const edge = 1 - u * u - cross * cross
         const k = (j * W + i) * 4
-        let height = 0
-        if (edge > 0) {
-          const crest = cross + 0.12 - 0.86 * (u + 0.24) ** 2 + 0.13 * irregular
-          const shoulder = Math.exp(-3.2 * (u + 0.2) ** 2 - 3.8 * (cross - 0.12) ** 2)
-          const foldWidth = crest < 0 ? 34 : 6
-          const fold = Math.exp(-foldWidth * crest * crest - 1.8 * (u - 0.12) ** 2)
-          height =
-            edge ** 0.58 * (0.55 + 0.45 * shoulder + 0.89 * fold - 0.17 * u + 0.09 * irregular)
-        }
+        const height =
+          edge > 0
+            ? ((1 - wetFraction) * Math.sqrt(edge) + wetFraction * edge * edge) *
+              (0.77 + 0.23 * edge - 0.09 * u + 0.065 * v)
+            : 0
         this.scratch[k] = height
         volume += height
       }
@@ -113,18 +95,28 @@ export class Field {
   }
   seed() {
     this.clear()
-    const positions = [
-      [0.385, 0.54],
-      [0.545, 0.52],
-      [0.482, 0.34],
+    // Each sample is a short pour with a shifting impact point. The final
+    // portions thicken one shoulder and have the same pigment as the first.
+    const pours = [
+      [0.325, 0.54, -0.037, 0.015],
+      [0.555, 0.43, 0.031, 0.031],
+      [0.695, 0.636, 0.03, -0.017],
     ]
-    sample.forEach(({ hex, grams }, i) =>
-      this.deposit(W * positions[i][0], H * positions[i][1], hex, grams),
-    )
+    sample.forEach(({ hex, grams }, i) => {
+      const [x, y, dx, dy] = pours[i]
+      this.deposit((x - dx) * W, (y - dy) * H, hex, grams * 0.58)
+      this.deposit((x + dx) * W, (y + dy) * H, hex, grams * 0.42)
+    })
   }
   stroke(x: number, y: number, dx: number, dy: number, fold = false) {
     const length = Math.hypot(dx, dy)
     if (length < 0.01) return
+    this.flow.wake(
+      Math.min(x, x - dx) - 50,
+      Math.min(y, y - dy) - 50,
+      Math.max(x, x - dx) + 50,
+      Math.max(y, y - dy) + 50,
+    )
     const steps = Math.ceil(length / 2.75)
     for (let i = 1; i <= steps; i++)
       this.pull(x - dx + (dx * i) / steps, y - dy + (dy * i) / steps, dx / steps, dy / steps, fold)
@@ -164,10 +156,14 @@ export class Field {
         }
         // A flat blade leaves a thin bed. Thick paint escapes toward the
         // sides and collects at the leading edge as contact pressure drops.
-        const pressure = (contact * h) / (h + 1.4)
-        const push = len * pressure * 1.07
-        const lateral =
-          len * pressure * (across * 0.89 + (fold ? 0.24 * (1 - across * across) * (1 - along) : 0))
+        const pressure = (contact * h) / (h + 0.85)
+        // A slightly tilted blade has a leading corner. The incoming sheet
+        // wraps around that corner before slipping back into the trail.
+        const corner = fold
+          ? Math.max(0, 1 - ((across - 0.36) / 0.82) ** 2 - ((along - 0.22) / 1.04) ** 2)
+          : 0
+        const push = len * pressure * (1.12 + corner * (0.42 - across))
+        const lateral = len * pressure * (across * 1.03 + corner * (0.42 + along))
         const tx = Math.max(0, Math.min(W - 1, i + forwardX * push - forwardY * lateral))
         const ty = Math.max(0, Math.min(H - 1, j + forwardY * push + forwardX * lateral))
         const ix = Math.floor(tx),

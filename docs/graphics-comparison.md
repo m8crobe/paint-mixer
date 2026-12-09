@@ -1,6 +1,58 @@
 # 그래픽 실험
 
-아래 수치는 최초 구현 실험 기록이다. 이후 아크릴 질감 개선판의 단계별 전후 캡처와 새 측정값은 [개발 일지](development-log.md)에서 확인할 수 있다.
+## 액체 페인트 실험
+
+비교 기준은 아크릴 버전 `8bc82d3`과 액체 버전 `38432d4`다. 첨부 레퍼런스에서 바닥에 붙은 넓은 웅덩이, 굽은 가장자리에 맺히는 밝은 반사, 스파출라 끝에서 휘어지는 색 경계를 관찰했다. 아래 이미지는 모두 사용자가 조작하는 앱을 Chromium에서 촬영한 화면이다.
+
+| 장면 | 개선 전 WebGL | 개선 후 WebGL | 관찰 |
+|---|---|---|---|
+| 처음 26 g | [화면](evidence/liquid/before/webgl-initial.png) | [화면](evidence/liquid/after/webgl-initial.png) | 세 안료를 짧게 옮겨 부은 형상이 정착한다. |
+| 10 g 투입 직후 | [화면](evidence/liquid/before/webgl-fresh.png) | [화면](evidence/liquid/after/webgl-fresh.png) | 정량 버튼을 누르고 가상 시계로 32 ms를 진행했다. |
+| 10 g 안정 후 | [화면](evidence/liquid/before/webgl-single.png) | [화면](evidence/liquid/after/webgl-single.png) | 낙하지점 주변으로 번지고 반사가 바깥쪽으로 이동한다. |
+| 같은 자리에서 붓는 중 | [화면](evidence/liquid/before/webgl-pouring.png) | [화면](evidence/liquid/after/webgl-pouring.png) | 버튼을 누른 지 900 ms에 투입 흐름을 촬영했다. |
+| 6 g 추가 후 | [화면](evidence/liquid/before/webgl-expansion.png) | [화면](evidence/liquid/after/webgl-expansion.png) | 가운데와 도포 면적이 함께 커진다. |
+| 청색 9 g과 접촉 | [화면](evidence/liquid/before/webgl-contact.png) | [화면](evidence/liquid/after/webgl-contact.png) | 맞닿은 면을 따라 농도와 반사의 방향이 변한다. |
+| 스파출라 1회 | [화면](evidence/liquid/before/webgl-first.png) | [화면](evidence/liquid/after/webgl-first.png) | 색 경계가 칼의 이동 경로를 따라 휘고, 중앙이 얇아진다. |
+| 스파출라 7회 | [화면](evidence/liquid/before/webgl-repeated.png) | [화면](evidence/liquid/after/webgl-repeated.png) | 획이 겹친 중심에 혼합색이 늘고 바깥에는 원색이 남는다. |
+
+같은 장면을 나란히 배치한 비교표와 Canvas 2D 원본도 보관했다. [WebGL 전후 비교](evidence/liquid/webgl-comparison.jpg) · [Canvas 2D 전후 비교](evidence/liquid/canvas-comparison.jpg) · [이전 원본](evidence/liquid/before) · [개선 원본](evidence/liquid/after)
+
+### 표면, 움직임과 색
+
+- **투입과 정착.** 투입량을 넓고 비대칭인 높이 분포에 정규화한다. 기존 높이와 새 양으로 충격을 가감한다. 활성 구간에서는 이웃 셀의 높이 차와 감쇠하는 수평 충격으로 매 틱 이동량을 구한다. 젖은 경계가 만나면 같은 셀을 통해 자연스럽게 이어진다. 새 입력이 없으면 26틱에 걸쳐 정착하며 화면 갱신도 멈춘다.
+- **빛과 재질.** 중심과 가장자리의 기울기에서 법선을 얻고, 반사 방향에 비친 두 면광원과 부드러운 주변광을 계산한다. 바닥의 짧은 그림자와 얇은 가장자리의 명암이 도포 두께를 드러낸다. 밝은 반사의 위치는 현재 높이장에서 계산한다.
+- **스파출라와 혼합.** 지나간 자리에는 얇은 막을 남긴다. 이동하는 액체는 부피와 세 채널의 흡수량을 함께 운반한다. WebGL 모드의 기울어진 칼끝은 색을 옆으로 감아 보내고, Canvas 모드에서는 곧은 밀기와 양옆으로의 퍼짐을 사용한다. 전체 배합색 계산과 한·영 이름 검색은 기존 모듈을 사용한다.
+- **유지보수와 기기 대응.** 흐름과 투입은 두 엔진이 공유한다. Canvas 2D는 바뀐 영역을 CPU에서 다시 그리며 그림자 표본을 줄였다. WebGL 2는 변경된 높이·농도 텍스처를 업로드하고 프래그먼트 셰이더로 면광원을 평가한다. 두 경로 모두 부분 갱신을 전체 재구성 화면과 비교한다.
+
+### 실험 재현
+
+단계별 이미지는 1440 × 960, DPR 1에서 정규화한 같은 좌표와 경로를 사용한다. 붉은색 `#D62F3B` 10 g을 한 번에 놓고 같은 위치에서 1.9초간 누른 뒤 청색 `#008FCB`를 옆에 2.9초간 붓는다. 각 획은 네 구간, 구간당 포인터 이동 12회다. 흘러가는 동안의 프레임과 안정 후 프레임을 구분한다. 색·중량·경로·캡처 기준은 두 버전에 동일하다. [캡처 코드](../tests/liquid-capture.mjs)
+
+현재 체크아웃에서 실행한다. `before`는 기준 커밋을 별도 디렉터리에 풀어 빌드한 서버, `after`는 현재 빌드를 가리킨다. 두 스크립트 모두 증거 폴더를 갱신한다.
+
+```sh
+node tests/liquid-capture.mjs before http://127.0.0.1:4176
+node tests/liquid-capture.mjs after http://127.0.0.1:3000
+npm run compare -- before /path/to/baseline
+npm run compare
+```
+
+### 처리 시간과 적용 범위
+
+Linux Chromium 156.0.8078.79, ANGLE Vulkan SwiftShader, 680 × 404셀에서 측정했다.
+
+| 엔진 | 이전 중앙값 | 이전 95백분위 | 액체 중앙값 | 액체 95백분위 |
+|---|---:|---:|---:|---:|
+| Canvas 2D | 4.0 ms | 8.8 ms | 8.5 ms | 10.5 ms |
+| WebGL 2 | 25.3 ms | 55.7 ms | 25.7 ms | 49.1 ms |
+
+부드러운 액면 반사와 칼끝의 접힘을 보려면 기본 WebGL 2를 권장한다. 이 소프트웨어 렌더링 환경에서 입력 처리 시간을 우선할 때는 Canvas 2D가 더 짧았다. 액체 계산이 추가되면서 Canvas 중앙값은 4.5 ms 늘었다. 실기기 GPU에서의 순위는 측정하지 않았다.
+
+두 버전 모두 같은 좌표에 16 g과 9 g을 정량 투입한 뒤 짧은 스트로크로 측정했다. 엔진당 8회 워밍업과 40회 측정을 세 차례 반복했다. 값은 칼날 변형, 활성 상태의 흐름 1틱, 그리기, 1픽셀 동기 읽기를 포함한다. 브라우저 입력부터 디스플레이 표시까지의 지연과 실기기 FPS는 별도 측정이 필요하다. [이전 원시값](evidence/liquid/before/benchmark.json) · [개선 후 원시값](evidence/liquid/after/benchmark.json) · [측정 코드](../tests/compare.mjs)
+
+## 최초 구현 비교 기록
+
+아래 표와 수치는 최초 구현 당시 기록이다. 중간 아크릴 버전의 실험도 개발 일지에 보관했다. [개발 일지](development-log.md)
 
 **표면 광택을 우선하는 기본 엔진은 WebGL 2, 소프트웨어 렌더링에서 짧은 입력 지연을 우선할 때는 Canvas 2D를 추천한다.**  두 엔진은 같은 초기 샘플과 중량을 사용한다. WebGL 초기화에 실패하거나 컨텍스트를 잃으면 현재 물감장을 유지한 채 Canvas 2D로 전환한다.
 

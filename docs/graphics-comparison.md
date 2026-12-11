@@ -135,3 +135,9 @@ Linux Chromium 156.0.8078.79, Playwright 1.65.2, ANGLE Vulkan SwiftShader에서 
 | WebGL 2 | 120 | 19.7 ms | 52.8 ms |
 
 초기 전체 갱신 방식에서는 같은 실험의 Canvas 2D 중앙값이 48.1 ms였다. 변경 영역을 추적해 CPU 픽셀 계산과 텍스처 전송 면적을 줄였다. 부분 갱신의 결과는 양쪽 엔진에서 전체 재구성 결과와 스크린샷 바이트 단위로 일치했다. 최종 원시 측정값과 렌더 장치명은 JSON에 보존했다. [측정 원본](evidence/benchmark.json) · [회귀 테스트](../tests/studio.spec.ts) · [모바일 화면](evidence/mobile.png)
+
+## 라이트 작업실과 레이어 혼합
+
+같은 26 g 초기 배합을 1440 × 960 Chromium 뷰포트에서 촬영했다. 기존 젖은 표면 셰이딩에 총두께와 윗층의 흡수계수를 전달하고, 팔레트 바탕을 밝은 무채색으로 조정했다. 초기 캔버스에서 RGB 세 채널이 모두 244 이상인 반사 픽셀은 WebGL 1,529개, Canvas 2D 1,542개였다. 고립된 강한 반사, 원래 발색이 유지되는 넓은 면과 분리된 색 경계를 실제 캡처에서도 확인했다. [UI 전후](evidence/color-studio/ui-comparison.jpg) · [WebGL 측정](evidence/color-studio/webgl-pixels.json) · [Canvas 측정](evidence/color-studio/canvas-pixels.json)
+
+레드 10 g 위에 블루 2 g을 지정한 좌표에 놓고 한 획을 그은 뒤 Mix all을 실행했다. 비교 스크립트와 브라우저 테스트는 Render lab에서 엔진을 선택한다. 실험 장면은 `PAINT_CAPTURE=1 npm run test:e2e`로 갱신한다. 예전 캡처를 그대로 재현하려면 당시 구현 커밋과 당시의 UI를 사용한다. [조작 단계](evidence/color-studio/interaction.jpg) · [두 엔진별 PNG](evidence/color-studio) · [성능 측정](evidence/color-studio/after/profile/benchmark.json)

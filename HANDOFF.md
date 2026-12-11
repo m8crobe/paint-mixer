@@ -49,3 +49,12 @@ Node 22에서 `npm ci && npm run dev`를 실행한다. 기본 5173 포트에서 
 구현은 `6a55b89`, 직전 기준은 `b95d775`다. `src/graphics/studio.ts`에서 면광원의 방향·크기·휘도를 정하며 WebGL과 Canvas가 같은 휘도 표를 읽는다. 법선, 지면 투영, 프레넬 계수나 색막 두께를 조정하면 두 렌더러의 대응 계산과 변경 영역 여유 폭을 함께 확인한다. 큰 샘플의 마지막 소량 투입과 위쪽의 작은 세 방울도 배합 중량에 포함된다.
 
 빌드 후 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000`으로 여섯 장면을 양쪽 엔진에서 재현한다. `npm run compare`의 현재 출력은 `docs/evidence/wet-paint/after/profile`이다. 이전 매니큐어 실험의 네 장면은 세 번째 인수 `lacquer`로 선택할 수 있다. 실제 휴대전화에서 14 g 첫 획의 얇은 막, 일곱 획 뒤의 어두운 혼합색과 입력 지연을 우선 검토한다. [두 엔진의 비교·측정](docs/graphics-comparison.md#매니큐어-광택과-불투명-페인트)
+
+## 2026-12-12 KST · 컬러 작업실
+
+구현 커밋은 `044c962`와 `a558128`, 변경 전 버전은 `fb8060d`다. Node 22에서 `npm ci`, `npm run build`, `npm run test:e2e`로 재현한다. PNG를 갱신할 때는 `PAINT_CAPTURE=1`을 설정한다. 오프라인 전달본은 빌드 후 `python3 scripts/offline.py 새파일.zip`으로 만든다. [이전·현재 화면](docs/evidence/color-studio/ui-comparison.jpg)
+
+- `Field`의 film·bed는 각각 셀 높이와 원 안료별 질량분율을 저장한다. 셰이더와 Canvas에는 변경 사각형의 총높이와 노출층 K/S만 보낸다. `pigmentMasses()`는 장부를 참조하지 않고 두 층을 적분한다. `field.data`는 단위 테스트·분석용 깊이 평균이다.
+- Surface가 도구 선택과 포인터 캡처, 100 ms마다 누적된 투입량을 처리한다. Paint의 좌표는 캔버스의 CSS 크기에서 격자 크기로 변환한다. 예상 배합색, 국소 추출색, 선택한 투입색을 구분한다. 선택·최근·저장 팔레트의 상태와 RGB↔HEX 변환은 각각 `main.tsx`, `PigmentControls.tsx`, `selection.ts`에서 확인한다.
+- 사용 요청 1회와 재개 지시 1회, 관찰·수정·검증 4주기를 일지에 기록했다. 좌표를 스크롤 전에 고정한 초기 브라우저 테스트는 다른 지점을 검사했다. 실제 클릭 직전에 새 좌표를 읽도록 바꾼 후 두 엔진에서 다시 촬영했다. 단위 21개와 Chromium 시나리오 14개가 통과했다. [개발 일지](docs/development-log.md) · [조작 단계](docs/evidence/color-studio/interaction.jpg)
+- 다음 리뷰 요청 예시. “실제 Android Chrome과 iPhone Safari에서 2 g씩 세 가지 안료를 같은 위치에 얹고 첫 획을 그려 주세요. 윗층 추출값, 칼날 밖 색 경계, 30색을 누적한 뒤의 메모리 및 입력 지연을 기록해 주세요.” 두 층으로 압축할 때의 색층 순서와 접촉 경계의 고정이 실제 페인트처럼 보이는지도 Antigravity가 검토할 부분이다. 현재 교차 리뷰는 대기 중이다.

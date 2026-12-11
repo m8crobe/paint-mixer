@@ -26,7 +26,7 @@ export class Field {
     const old = this.dirty
     this.dirty = {
       left: Math.max(0, Math.min(old?.left ?? W, Math.floor(left) - 16)),
-      top: Math.max(0, Math.min(old?.top ?? H, Math.floor(top) - 10)),
+      top: Math.max(0, Math.min(old?.top ?? H, Math.floor(top) - 17)),
       right: Math.min(W, Math.max(old?.right ?? 0, Math.ceil(right) + 9)),
       bottom: Math.min(H, Math.max(old?.bottom ?? 0, Math.ceil(bottom) + 9)),
     }
@@ -48,7 +48,8 @@ export class Field {
     const wetness = Math.min(1.9, Math.sqrt(sourceDepth) * 0.54)
     // Small isolated beads resist spreading; a wet substrate still lets them run.
     const beadScale = Math.min(1, (grams / 0.3) ** 0.2)
-    const radius = (4 + 30 * Math.cbrt(grams)) * beadScale + wetness * (26 + 4 * Math.cbrt(grams))
+    const dryRadius = (4 + 30 * Math.cbrt(grams)) * beadScale
+    const radius = dryRadius + wetness * Math.min(0.46 * dryRadius, 26 + 4 * Math.cbrt(grams))
     // Keep a few broad asymmetries in the footprint. The interior is a
     // continuous shallow dome with a rounded contact line.
     const angle = x * 0.027 + y * 0.016
@@ -103,13 +104,15 @@ export class Field {
   seed() {
     this.clear()
     const positions = [
-      { pool: [0.392, 0.336], bead: [0.483, 0.164], beadGrams: 0.025 },
-      { pool: [0.605, 0.339], bead: [0.524, 0.15], beadGrams: 0.024 },
-      { pool: [0.505, 0.608], bead: [0.502, 0.217], beadGrams: 0.014 },
+      { pool: [0.377, 0.368], finish: [0.343, 0.345], bead: [0.483, 0.164], beadGrams: 0.025 },
+      { pool: [0.613, 0.345], finish: [0.64, 0.324], bead: [0.524, 0.15], beadGrams: 0.024 },
+      { pool: [0.5, 0.596], finish: [0.534, 0.619], bead: [0.502, 0.217], beadGrams: 0.014 },
     ]
     sample.forEach(({ hex, grams }, i) => {
-      const { pool, bead, beadGrams } = positions[i]
-      this.deposit(pool[0] * W, pool[1] * H, hex, grams - beadGrams)
+      const { pool, finish, bead, beadGrams } = positions[i]
+      const bulk = grams - beadGrams
+      this.deposit(pool[0] * W, pool[1] * H, hex, bulk * 0.86)
+      this.deposit(finish[0] * W, finish[1] * H, hex, bulk * 0.14)
       this.deposit(bead[0] * W, bead[1] * H, hex, beadGrams)
     })
   }

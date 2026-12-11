@@ -1,5 +1,6 @@
 import { Field, W, H } from './field'
 import type { Renderer } from './canvas'
+import { lightPlane, LIGHT_SIZE, LIGHT_EXTENT, LIGHT_STOPS } from './studio'
 
 const vertex = `#version 300 es
 void main() {
@@ -9,12 +10,16 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform highp sampler2D paint;
+uniform sampler2D studio;
 out vec4 outputColor;
 vec4 cell(ivec2 p){return texelFetch(paint,clamp(p,ivec2(0),textureSize(paint,0)-1),0);}
 // Visible surface height compresses tall banks and rounds the wet contact line.
-float surface(ivec2 p){
- float h=cell(p).r;
- return .82*h/(1.+.065*h)+3.5*h/(.8+h);
+float surface(float h){
+ return 1.45*h/(1.+.035*h)+2.25*h/(.27+h);
+}
+float surface(ivec2 p){return surface(cell(p).r);}
+float heightAt(ivec2 p,float offset){
+ int y=int(floor(offset));return mix(cell(p+ivec2(0,y)).r,cell(p+ivec2(0,y+1)).r,fract(offset));
 }
 vec2 slopeAt(ivec2 p){
  vec2 axes=vec2(surface(p-ivec2(6,0))-surface(p+ivec2(6,0)),
@@ -23,12 +28,22 @@ vec2 slopeAt(ivec2 p){
  float sw=surface(p+ivec2(-4,4)), se=surface(p+ivec2(4,4));
  return 2.0*mix(axes,vec2(nw+sw-ne-se,nw+ne-sw-se)/16.,.5);
 }
-// A curved strip light occupies a short arc in reflected-direction space.
-// In a top view, slope = reflectedRay.xy / (1 + reflectedRay.z).
-float stripLight(float radius,float facing,float center,float width,float cutoff){
- float ends=smoothstep(cutoff,.96,facing);
- float distanceToStrip=abs(radius-center)/(width*(.18+.82*ends));
- return ends*(1.-smoothstep(.20,1.22,distanceToStrip));
+vec3 toLinear(vec3 c){
+ return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),greaterThan(c,vec3(.04045)));
+}
+vec3 toDisplay(vec3 c){
+ return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,greaterThan(c,vec3(.0031308)));
+}
+// Finite Kubelka–Munk layer over the palette. Only the very thin film
+// transmits appreciable substrate light. The white limit has zero absorption.
+vec3 backedPigment(vec3 r,vec3 backing,float depth){
+ vec3 b=.5*(1./max(r,vec3(.0001))-r);
+ vec3 transmission=exp(-2.*b*depth);
+ vec3 c=1.-r*backing;
+ vec3 d=(r-backing)*transmission;
+ vec3 reflected=(r*c-d)/max(c-r*d,vec3(.000001));
+ vec3 white=1.-(1.-backing)/(1.+depth*(1.-backing));
+ return mix(reflected,white,greaterThan(r,vec3(.9999)));
 }
 void main(){
  ivec2 p=ivec2(gl_FragCoord.xy);
@@ -36,24 +51,43 @@ void main(){
  vec4 m=cell(p);
  float grain=fract(sin(dot(vec2(p),vec2(43.718,21.355)))*43758.5453);
  vec3 plate=vec3(.934,.921,.889)+(grain-.5)*.015;
- float shadow=.068*smoothstep(.04,1.1,cell(p+ivec2(3,-1)).r)
-             +.041*smoothstep(.12,2.,cell(p+ivec2(7,-2)).r);
- plate*=1.-shadow;
- if(m.r<.003){outputColor=vec4(plate,1.);return;}
- vec2 slope=slopeAt(p);
- float radius=length(slope);
- vec2 direction=slope/max(radius,.0001);
- float facing=dot(direction,vec2(.66,-.7513));
- float key=stripLight(radius,facing,.21+.043*direction.x,.143,.10);
- float rim=stripLight(radius,-facing,.345,.082,.39);
- float spec=.995*key+.75*rim;
+ // Short soft contact shadow, extending towards the lower left.
+ float blocker=.42*cell(p+ivec2(2,-1)).r+.32*cell(p+ivec2(5,-2)).r+
+               .19*cell(p+ivec2(9,-4)).r+.07*cell(p+ivec2(14,-6)).r;
+ plate*=1.-.23*(1.-exp(-1.6*blocker));
+ // Trace a short oblique view ray back to the free surface. Mixing
+ // pigment mass on interpolation keeps a dry neighbour from tinting the rim.
+ if(max(m.r,cell(p+ivec2(0,3)).r)<.003){outputColor=vec4(plate,1.);return;}
+ float offset=min(8.,.56*surface(max(m.r,cell(p+ivec2(0,3)).r)));
+ for(int i=0;i<2;i++)offset=min(8.,.56*surface(heightAt(p,offset)));
+ ivec2 q=p+ivec2(0,int(floor(offset))); float f=fract(offset);
+ vec4 a=cell(q), b=cell(q+ivec2(0,1));
+ m.r=mix(a.r,b.r,f);
+ m.gba=mix(a.gba*a.r,b.gba*b.r,f)/max(.000001,m.r);
+ vec2 slope=mix(slopeAt(q),slopeAt(q+ivec2(0,1)),f);
+ vec3 n=normalize(vec3(slope,1.));
+ vec3 view=normalize(vec3(0.,.28,1.));
+ vec3 ray=reflect(-view,n);
+ vec2 pos=(vec2(p)-vec2(textureSize(paint,0))*.5)/680.;
+ vec2 hit=pos*.52+ray.xy/max(.045,ray.z);
+ float env=exp2(texture(studio,.5+hit/${2 * LIGHT_EXTENT}).r*${LIGHT_STOPS}.0)-1.;
+ float nv=clamp(dot(n,view),0.,1.);
+ float fresnel=.041+.959*pow(1.-nv,5.);
+ float nl=dot(n,normalize(vec3(.66,-.64,.48)));
+ float illumination=.755+.66*max(nl,0.);
  vec3 ks=max(m.gba,vec3(0.));
  vec3 pigment=1./(1.+ks+sqrt(ks*(ks+2.)));
- float shade=1.+.054*clamp(radius*facing/.24,-1.,.55)-.135*smoothstep(.08,.74,radius)*(.68-.32*facing)
-               -.052*(1.-smoothstep(.15,1.45,m.r));
- vec3 color=mix(pigment*shade,vec3(1.),spec);
- float coverage=smoothstep(.025,.30,m.r);
- outputColor=vec4(mix(plate,color,coverage),1.);
+ // Optical path through the tinted body lengthens on an oblique shoulder.
+ vec3 film=backedPigment(pigment,plate,7.*m.r/max(.65,n.z));
+ vec3 body=pow(toLinear(film),vec3(1.+.20*(1.-n.z)));
+ vec3 lit=clamp(body*illumination*(1.-fresnel),0.,1.);
+ vec3 radiance=mix(lit,vec3(1.),1.-exp(-fresnel*env));
+ // Pixel coverage follows the local contact-line gradient on the plate.
+ float dh=.5*length(vec2(cell(q+ivec2(1,0)).r-cell(q-ivec2(1,0)).r,
+                        cell(q+ivec2(0,1)).r-cell(q-ivec2(0,1)).r));
+ float aa=clamp(.72*dh,.008,.12);
+ float coverage=smoothstep(.115-aa,.115+aa,m.r);
+ outputColor=vec4(mix(plate,toDisplay(radiance),coverage),1.);
 }`
 export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer {
   const gl = canvas.getContext('webgl2', {
@@ -79,6 +113,26 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Shader linking failed')
   gl.useProgram(program)
+  const lamps = gl.createTexture()
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D, lamps)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.R8,
+    LIGHT_SIZE,
+    LIGHT_SIZE,
+    0,
+    gl.RED,
+    gl.UNSIGNED_BYTE,
+    lightPlane,
+  )
+  gl.uniform1i(gl.getUniformLocation(program, 'studio'), 1)
+  gl.activeTexture(gl.TEXTURE0)
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
@@ -108,6 +162,7 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     dispose() {
+      gl.deleteTexture(lamps)
       gl.deleteTexture(texture)
       gl.deleteProgram(program)
       gl.getExtension('WEBGL_lose_context')?.loseContext()

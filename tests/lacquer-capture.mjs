@@ -1,9 +1,11 @@
 import { chromium, expect } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 
-const [revision = 'after', url = 'http://127.0.0.1:3000'] = process.argv.slice(2)
+const [revision = 'after', url = 'http://127.0.0.1:3000', series = 'wet-paint'] =
+  process.argv.slice(2)
 if (!['before', 'after'].includes(revision)) throw Error('Choose before or after')
-const output = 'docs/evidence/lacquer/' + revision
+if (!['wet-paint', 'lacquer'].includes(series)) throw Error('Choose a material series')
+const output = 'docs/evidence/' + series + '/' + revision
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch({
   executablePath: process.env.PAINT_CHROMIUM || undefined,
@@ -72,12 +74,6 @@ try {
       const png = await canvas.screenshot({ path: output + '/' + id + '-' + stage + '.png' })
       const stats = await measure(page, png)
       measurements[id][stage] = stats
-      if (revision === 'after') {
-        expect(stats.white).toBeGreaterThan(10)
-        if (stage === 'sample')
-          for (const count of stats.nearPigment) expect(count).toBeGreaterThan(1000)
-        if (stage === 'drop') expect(stats.nearPigment[0] / stats.chromatic).toBeGreaterThan(0.45)
-      }
     }
     await shot('sample')
     if (id === 'webgl') await page.screenshot({ path: output + '/workspace.png', fullPage: true })
@@ -91,6 +87,11 @@ try {
     await page.locator('#hex').fill('#F20B21')
     await page.getByLabel('Amount', { exact: true }).fill('8')
     await page.getByRole('button', { name: 'Dispense paint' }).click({ force: true })
+    if (series === 'wet-paint') {
+      await page.clock.runFor(32)
+      await expect(canvas).toHaveAttribute('data-flow', 'moving')
+      await shot('fresh')
+    }
     await settle()
     await shot('drop')
     const bounds = await canvas.boundingBox()
@@ -106,24 +107,50 @@ try {
     await expect(page.locator('.surface-foot .mono')).toHaveText('14.0 g')
     await shot('contact')
     await page.getByRole('button', { name: /^Spatula/ }).click({ force: true })
-    await move([0.48, 0.47])
-    await page.mouse.down()
-    for (const xy of [
+    const sweep = [
+      [0.48, 0.47],
       [0.53, 0.5],
       [0.58, 0.49],
       [0.64, 0.42],
       [0.69, 0.46],
-    ]) {
-      await move(xy, 12)
-      await page.clock.runFor(64)
+    ]
+    const stroke = async (points) => {
+      await move(points[0])
+      await page.mouse.down()
+      for (const point of points.slice(1)) {
+        await move(point, 12)
+        await page.clock.runFor(64)
+      }
+      await page.mouse.up()
     }
-    await page.mouse.up()
+    await stroke(sweep)
     await settle()
     await shot('stroke')
+    if (series === 'wet-paint') {
+      for (let n = 0; n < 6; n++) {
+        const sign = n % 2 === 0 ? 1 : -1
+        const path = sign === 1 ? [...sweep].reverse() : sweep
+        await stroke(path.map(([x, y], i) => [x, y + sign * (i === 2 ? 0.1 : 0.025)]))
+      }
+      await settle()
+      await shot('repeated')
+    }
     await expect(page.locator('.surface-foot .mono')).toHaveText('14.0 g')
     await page.close()
   }
   await writeFile(output + '/pixels.json', JSON.stringify(measurements, null, 2) + '\n')
+  if (revision === 'after') {
+    for (const [id, scenes] of Object.entries(measurements)) {
+      for (const [stage, stats] of Object.entries(scenes)) {
+        expect(stats.white, id + ' ' + stage + ' white reflection').toBeGreaterThan(10)
+      }
+      for (const count of scenes.sample.nearPigment)
+        expect(count, id + ' sample pigment').toBeGreaterThan(1000)
+      expect(scenes.drop.nearPigment[0] / scenes.drop.chromatic, id + ' red body').toBeGreaterThan(
+        0.45,
+      )
+    }
+  }
 } finally {
   await browser.close()
 }

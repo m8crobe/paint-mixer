@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, CircleHelp, FlaskConical, Layers3, LayoutGrid } from 'lucide-react'
 import { Field, W, H } from './graphics/field'
-import { pigments, sample, type Portion } from './color'
+import { sample, type Portion } from './color'
 import { MixAnalysis } from './MixAnalysis'
 import { PigmentControls } from './PigmentControls'
 import { Surface, type Tool, type Engine, type DropCue } from './Surface'
@@ -28,7 +28,7 @@ function App() {
     draw = useRef(() => {}),
     cue = useRef<DropCue>(() => {})
   const [parts, setParts] = useState<Portion[]>(sample.map((p) => ({ ...p })))
-  const [hex, setHex] = useState<string | null>(pigments[0][0])
+  const [hex, setHex] = useState<string | null>(sample[0].hex)
   const [tool, setTool] = useState<Tool>('mix'),
     [engine, setEngine] = useState<Engine>('webgl'),
     [hasGL, setHasGL] = useState(true)

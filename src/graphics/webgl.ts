@@ -11,42 +11,48 @@ precision highp float;
 uniform highp sampler2D paint;
 out vec4 outputColor;
 vec4 cell(ivec2 p){return texelFetch(paint,clamp(p,ivec2(0),textureSize(paint,0)-1),0);}
-// A finite meniscus turns the normal at the contact line even in a thin film.
-float surface(ivec2 p){float h=cell(p).r; return .78*h+1.55*h/(.58+h);}
+// Visible surface height compresses tall banks and rounds the wet contact line.
+float surface(ivec2 p){
+ float h=cell(p).r;
+ return .82*h/(1.+.065*h)+3.5*h/(.8+h);
+}
+vec2 slopeAt(ivec2 p){
+ vec2 axes=vec2(surface(p-ivec2(6,0))-surface(p+ivec2(6,0)),
+                surface(p-ivec2(0,6))-surface(p+ivec2(0,6)))/12.;
+ float nw=surface(p+ivec2(-4,-4)), ne=surface(p+ivec2(4,-4));
+ float sw=surface(p+ivec2(-4,4)), se=surface(p+ivec2(4,4));
+ return 2.0*mix(axes,vec2(nw+sw-ne-se,nw+ne-sw-se)/16.,.5);
+}
+// A curved strip light occupies a short arc in reflected-direction space.
+// In a top view, slope = reflectedRay.xy / (1 + reflectedRay.z).
+float stripLight(float radius,float facing,float center,float width,float cutoff){
+ float ends=smoothstep(cutoff,.96,facing);
+ float distanceToStrip=abs(radius-center)/(width*(.18+.82*ends));
+ return ends*(1.-smoothstep(.20,1.22,distanceToStrip));
+}
 void main(){
  ivec2 p=ivec2(gl_FragCoord.xy);
  p.y=textureSize(paint,0).y-1-p.y;
  vec4 m=cell(p);
  float grain=fract(sin(dot(vec2(p),vec2(43.718,21.355)))*43758.5453);
  vec3 plate=vec3(.934,.921,.889)+(grain-.5)*.015;
- // The key light is on the right. A short penumbra anchors the thin film.
- float shadow=0.;
- for(int i=1;i<=7;i++){
-   float h=cell(p+ivec2(i*2,-i/2)).r;
-   shadow+=smoothstep(.035,float(i)*.23+.42,h)*(.056-.004*float(i));
- }
+ float shadow=.068*smoothstep(.04,1.1,cell(p+ivec2(3,-1)).r)
+             +.041*smoothstep(.12,2.,cell(p+ivec2(7,-2)).r);
  plate*=1.-shadow;
  if(m.r<.003){outputColor=vec4(plate,1.);return;}
- vec2 grad=.25*vec2(surface(p+ivec2(2,0))-surface(p-ivec2(2,0)),
-                     surface(p+ivec2(0,2))-surface(p-ivec2(0,2)));
- vec3 n=normalize(vec3(-1.9*grad,1.));
- vec3 ray=reflect(vec3(0.,0.,-1.),n);
- // Two finite studio panels in the reflected hemisphere. Their boundaries
- // move with the free surface, so level areas keep their body colour.
- vec2 panel=abs(vec2(ray.x-.49+.20*ray.y,ray.y+.22))/vec2(.14,.29);
- float key=1.-smoothstep(.70,1.21,length(vec2(max(panel.x,panel.y),.42*min(panel.x,panel.y))));
- vec2 strip=abs(vec2(ray.x+.19,ray.y+.40)) / vec2(.29,.061);
- float fill=1.-smoothstep(.52,1.4,max(strip.x,strip.y));
- vec2 sky=(ray.xy-vec2(.22,-.18))/vec2(.24,.37);
- float bounce=.11*exp(-dot(sky,sky));
- float spec=(.88*key+.45*fill+bounce*(1.-key)*(1.-fill))*smoothstep(.0,.45,ray.z);
- float diffuse=dot(n,normalize(vec3(.72,-.35,.75)));
+ vec2 slope=slopeAt(p);
+ float radius=length(slope);
+ vec2 direction=slope/max(radius,.0001);
+ float facing=dot(direction,vec2(.66,-.7513));
+ float key=stripLight(radius,facing,.21+.043*direction.x,.143,.10);
+ float rim=stripLight(radius,-facing,.345,.082,.39);
+ float spec=.995*key+.75*rim;
  vec3 ks=max(m.gba,vec3(0.));
  vec3 pigment=1./(1.+ks+sqrt(ks*(ks+2.)));
- vec3 body=pigment*(.77+.30*diffuse)*(1.-.032*smoothstep(.4,5.,m.r));
- body*=.89+.11*smoothstep(.14,1.65,m.r);
- vec3 color=mix(body,vec3(1.,.995,.98),spec);
- float coverage=smoothstep(.03,.24,m.r)*(.94+.06*smoothstep(.15,1.,m.r));
+ float shade=1.+.054*clamp(radius*facing/.24,-1.,.55)-.135*smoothstep(.08,.74,radius)*(.68-.32*facing)
+               -.052*(1.-smoothstep(.15,1.45,m.r));
+ vec3 color=mix(pigment*shade,vec3(1.),spec);
+ float coverage=smoothstep(.025,.30,m.r);
  outputColor=vec4(mix(plate,color,coverage),1.);
 }`
 export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer {

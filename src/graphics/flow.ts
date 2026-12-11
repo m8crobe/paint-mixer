@@ -42,8 +42,11 @@ export class FilmFlow {
           v = (j - y) / radius
         const weight = Math.max(0, 1 - (u * u + v * v) / 2.72)
         const k = j * this.width + i
-        this.impulseX[k] = this.impulseX[k] * 0.65 + u * weight * 0.68 * strength
-        this.impulseY[k] = this.impulseY[k] * 0.65 + v * weight * 0.68 * strength
+        // Fade into the previous current at the circular footprint. Damping
+        // the whole bounding box would stamp its straight edges into the gloss.
+        const impact = weight * strength
+        this.impulseX[k] = this.impulseX[k] * (1 - 0.35 * impact) + u * 0.68 * impact
+        this.impulseY[k] = this.impulseY[k] * (1 - 0.35 * impact) + v * 0.68 * impact
       }
     }
   }

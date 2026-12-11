@@ -3,7 +3,7 @@ import { createServer } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
 const [revision = 'after', root = process.cwd()] = process.argv.slice(2)
 if (!['before', 'after'].includes(revision)) throw Error('Choose before or after')
-const evidence = 'docs/evidence/liquid/' + revision
+const evidence = 'docs/evidence/lacquer/' + revision + '/profile'
 await mkdir(evidence, { recursive: true })
 const server = await createServer({
   root,

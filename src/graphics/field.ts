@@ -44,15 +44,18 @@ export class Field {
   deposit(x: number, y: number, hex: string, grams: number) {
     const color = coeff(hex)
     const center = (Math.round(y) * W + Math.round(x)) * 4
-    const wetness = Math.min(1.9, Math.sqrt(this.data[center]) * 0.54)
-    const radius = 4 + 30 * Math.cbrt(grams) + wetness * (26 + 4 * Math.cbrt(grams))
+    const sourceDepth = this.data[center]
+    const wetness = Math.min(1.9, Math.sqrt(sourceDepth) * 0.54)
+    // Small isolated beads resist spreading; a wet substrate still lets them run.
+    const beadScale = Math.min(1, (grams / 0.3) ** 0.2)
+    const radius = (4 + 30 * Math.cbrt(grams)) * beadScale + wetness * (26 + 4 * Math.cbrt(grams))
     // Keep a few broad asymmetries in the footprint. The interior is a
     // continuous shallow dome with a rounded contact line.
     const angle = x * 0.027 + y * 0.016
     const cos = Math.cos(angle),
       sin = Math.sin(angle)
     const chargeDepth = (grams * VOLUME_PER_GRAM) / (Math.PI * radius * radius * 0.66)
-    const impulse = chargeDepth / (chargeDepth + this.data[center])
+    const impulse = chargeDepth / (chargeDepth + sourceDepth)
     this.flow.impact(x, y, radius * (1 + 0.48 * wetness), impulse)
     const wetFraction = Math.min(0.85, wetness)
     const reach = Math.ceil(radius * 1.7)
@@ -66,10 +69,10 @@ export class Field {
       for (let i = left; i <= right; i++) {
         const rx = (i - x) / radius,
           ry = (j - y) / radius
-        const u = (rx * cos + ry * sin) / 1.18
-        const v = (-rx * sin + ry * cos) / 0.9
-        const bend = 0.26 * (u * u - 0.25) + 0.11 * u
-        const cross = (v - bend) / (1 - 0.19 * u + 0.07 * cos * (1 - u * u))
+        const u = (rx * cos + ry * sin) / 1.12
+        const v = (-rx * sin + ry * cos) / 0.97
+        const bend = 0.145 * (u * u - 0.25) + 0.07 * u
+        const cross = (v - bend) / (1 - 0.14 * u + 0.07 * cos * (1 - u * u))
         const edge = 1 - u * u - cross * cross
         const k = (j * W + i) * 4
         const height =
@@ -77,8 +80,12 @@ export class Field {
             ? ((1 - wetFraction) * Math.sqrt(edge) + wetFraction * edge * edge) *
               (0.77 + 0.23 * edge - 0.09 * u + 0.065 * v)
             : 0
-        this.scratch[k] = height
-        volume += height
+        // A neighbouring bank diverts part of the inflow into lower cells.
+        // Normalize after this step so changing the route keeps the full dose.
+        const bank = Math.max(0, this.data[k] - sourceDepth) / (0.35 + 0.12 * chargeDepth)
+        const fill = height / (1 + bank * bank)
+        this.scratch[k] = fill
+        volume += fill
       }
     const scale = (grams * VOLUME_PER_GRAM) / volume
     for (let j = top; j <= bottom; j++)
@@ -95,17 +102,15 @@ export class Field {
   }
   seed() {
     this.clear()
-    // Each sample is a short pour with a shifting impact point. The final
-    // portions thicken one shoulder and have the same pigment as the first.
-    const pours = [
-      [0.325, 0.54, -0.037, 0.015],
-      [0.555, 0.43, 0.031, 0.031],
-      [0.695, 0.636, 0.03, -0.017],
+    const positions = [
+      { pool: [0.392, 0.336], bead: [0.483, 0.164], beadGrams: 0.025 },
+      { pool: [0.605, 0.339], bead: [0.524, 0.15], beadGrams: 0.024 },
+      { pool: [0.505, 0.608], bead: [0.502, 0.217], beadGrams: 0.014 },
     ]
     sample.forEach(({ hex, grams }, i) => {
-      const [x, y, dx, dy] = pours[i]
-      this.deposit((x - dx) * W, (y - dy) * H, hex, grams * 0.58)
-      this.deposit((x + dx) * W, (y + dy) * H, hex, grams * 0.42)
+      const { pool, bead, beadGrams } = positions[i]
+      this.deposit(pool[0] * W, pool[1] * H, hex, grams - beadGrams)
+      this.deposit(bead[0] * W, bead[1] * H, hex, beadGrams)
     })
   }
   stroke(x: number, y: number, dx: number, dy: number, fold = false) {

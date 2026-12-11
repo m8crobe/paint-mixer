@@ -98,14 +98,19 @@ test('continuous pour stops on release and reset clears recipe', async ({
   await page.getByRole('button', { name: 'Studio guide' }).click()
   await page.getByRole('button', { name: 'Load sample palette' }).click()
   await expect(page.locator('.surface-foot .mono')).toHaveText('26.0 g')
+  await expect(page.locator('.recipe li')).toHaveText([
+    /Lacquer red.*7.0 g/,
+    /Sky blue.*7.0 g/,
+    /Violet.*12.0 g/,
+  ])
 })
 test('renderer comparison exposes both models and fallback preserves the scene', async ({
   page,
 }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Render lab', exact: true }).click()
-  await expect(page.getByRole('dialog')).toContainText('#746E64')
-  await expect(page.getByRole('dialog')).toContainText('#A17878')
+  await expect(page.getByRole('dialog')).toContainText('#1C1B4E')
+  await expect(page.getByRole('dialog')).toContainText('#5A2B8C')
   await page.keyboard.press('Escape')
   await page
     .locator('canvas')

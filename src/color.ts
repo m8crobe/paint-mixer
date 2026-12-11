@@ -14,8 +14,14 @@ export const pigments = [
   ['#B7B8B2', 'Silver grey', '은회색'],
   ['#F3E7CD', 'Titanium cream', '크림 화이트'],
 ] as const
+const lacquer = [
+  ['#F20B21', 'Lacquer red', '레드'],
+  ['#09A9FA', 'Sky blue', '스카이 블루'],
+  ['#C12BE8', 'Violet', '바이올렛'],
+] as const
 const names: readonly (readonly string[])[] = [
   ...pigments,
+  ...lacquer,
   ['#000000', 'Black', '검정'],
   ['#FFFFFF', 'White', '흰색'],
   ['#FF0000', 'Red', '빨강'],
@@ -107,7 +113,7 @@ export function hsl(hex: string) {
   ]
 }
 export const sample: Portion[] = [
-  { hex: pigments[0][0], grams: 12 },
-  { hex: pigments[5][0], grams: 8 },
-  { hex: pigments[11][0], grams: 6 },
+  { hex: lacquer[0][0], grams: 7 },
+  { hex: lacquer[1][0], grams: 7 },
+  { hex: lacquer[2][0], grams: 12 },
 ]

@@ -8,7 +8,7 @@ import {
   Plus,
   SlidersHorizontal,
 } from 'lucide-react'
-import { nearest, normalizeHex, pigments } from './color'
+import { nearest, normalizeHex, pigments, sample } from './color'
 function storedColors(): string[] {
   try {
     const data = JSON.parse(localStorage.getItem('paint-mixer:swatches') ?? '[]')
@@ -33,7 +33,7 @@ type Props = {
   setNotice: (message: string) => void
 }
 export function PigmentControls({ onPick, onDispense, setNotice }: Props) {
-  const [hex, setHex] = useState<string>(pigments[0][0]),
+  const [hex, setHex] = useState<string>(sample[0].hex),
     [input, setInput] = useState(hex),
     [saved, setSaved] = useState(storedColors)
   const [mass, setMass] = useState('5.0')

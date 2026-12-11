@@ -2,8 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mix, sample, nearest, hsl, pigments, normalizeHex } from '../src/color'
 test('weighted reference mixture and alternate model', () => {
-  assert.equal(mix(sample), '#746E64')
-  assert.equal(mix(sample, 'geometric'), '#A17878')
+  assert.equal(mix(sample), '#1C1B4E')
+  assert.equal(mix(sample, 'geometric'), '#5A2B8C')
+  const original = [
+    { hex: '#EF6546', grams: 12 },
+    { hex: '#425FB3', grams: 8 },
+    { hex: '#F3E7CD', grams: 6 },
+  ]
+  assert.equal(mix(original), '#746E64')
+  assert.equal(mix(original, 'geometric'), '#A17878')
 })
 test('mass units, input order and batch splitting preserve both predictions', () => {
   for (const model of ['km', 'geometric'] as const) {

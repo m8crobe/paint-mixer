@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Field, W, H, VOLUME_PER_GRAM } from '../src/graphics/field'
+import { FilmFlow } from '../src/graphics/flow'
 import { hexOf, reflect, mix, sample, type RGB } from '../src/color'
 function totals(f: Field) {
   const sums = [0, 0, 0, 0]
@@ -219,4 +220,25 @@ test('refolding a two-colour pool progressively reduces its mass-weighted concen
       ' / ' +
       seventh.toFixed(4),
   )
+})
+
+test('a nearby impact leaves the current outside its circular reach untouched', () => {
+  function stepped(secondPour: boolean) {
+    const size = 144
+    const flow = new FilmFlow(size, size)
+    const data = new Float32Array(size * size * 4)
+    for (let k = 0; k < data.length; k += 4) data[k] = 1
+    flow.impact(64, 64, 28, 1)
+    // (72,72) lies in the second impact's bounding box, outside the circle.
+    if (secondPour) flow.impact(108, 108, 25, 1)
+    flow.step(data)
+    return data
+  }
+  const alone = stepped(false),
+    adjacent = stepped(true)
+  for (let y = 71; y < 74; y++)
+    for (let x = 71; x < 74; x++) {
+      const k = (144 * y + x) * 4
+      assert.ok(Math.abs(alone[k] - adjacent[k]) < 1e-6)
+    }
 })

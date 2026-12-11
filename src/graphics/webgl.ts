@@ -94,7 +94,8 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
     alpha: false,
     antialias: false,
     depth: false,
-    preserveDrawingBuffer: false,
+    // Keep untouched pixels between frames when the dirty rectangle is scissored.
+    preserveDrawingBuffer: true,
   })
   if (!gl) throw Error('WebGL 2 unavailable')
   const program = gl.createProgram()!
@@ -139,6 +140,7 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, H)
   gl.viewport(0, 0, W, H)
+  gl.enable(gl.SCISSOR_TEST)
   gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W)
   let initial = true
   return {
@@ -159,6 +161,7 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
         gl.FLOAT,
         field.data,
       )
+      gl.scissor(rect.left, H - rect.bottom, rect.right - rect.left, rect.bottom - rect.top)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     dispose() {

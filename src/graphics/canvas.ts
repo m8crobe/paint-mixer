@@ -60,16 +60,23 @@ export function canvasRenderer(canvas: HTMLCanvasElement, field: Field): Rendere
         }
       }
       for (let y = dirty.top; y < dirty.bottom; y++) {
+        const up = Math.max(0, y - 4) * W,
+          down = Math.min(H - 1, y + 4) * W
+        const farUp = Math.max(0, y - 6) * W,
+          farDown = Math.min(H - 1, y + 6) * W
+        const row = y * W
         for (let x = dirty.left; x < dirty.right; x++) {
-          const nw = optical[index(x - 4, y - 4)],
-            ne = optical[index(x + 4, y - 4)]
-          const sw = optical[index(x - 4, y + 4)],
-            se = optical[index(x + 4, y + 4)]
-          const i = y * W + x
-          slopeX[i] =
-            (optical[index(x - 6, y)] - optical[index(x + 6, y)]) / 12 + (nw + sw - ne - se) / 16
-          slopeY[i] =
-            (optical[index(x, y - 6)] - optical[index(x, y + 6)]) / 12 + (nw + ne - sw - se) / 16
+          const left = Math.max(0, x - 4),
+            right = Math.min(W - 1, x + 4)
+          const nw = optical[up + left],
+            ne = optical[up + right]
+          const sw = optical[down + left],
+            se = optical[down + right]
+          slopeX[row + x] =
+            (optical[row + Math.max(0, x - 6)] - optical[row + Math.min(W - 1, x + 6)]) / 12 +
+            (nw + sw - ne - se) / 16
+          slopeY[row + x] =
+            (optical[farUp + x] - optical[farDown + x]) / 12 + (nw + ne - sw - se) / 16
         }
       }
       for (let y = dirty.top; y < dirty.bottom; y++)

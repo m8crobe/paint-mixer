@@ -62,3 +62,19 @@ test('sampling rate does not change metered or settled mass and a timer between 
       assert.equal(field.sampleAt(x, 175), '#F20B21', dt + ' ms, x=' + x)
   }
 })
+
+test('sparse 100 ms motion covers the entire path without intermediate beads', () => {
+  const field = new Field()
+  const stroke = new TubeStroke({ x: 136, y: 194 }, (x, y, g) => field.deposit(x, y, '#F20B21', g))
+  stroke.update(0, 136, 194)
+  for (let i = 0; i < 3; i++) {
+    const x = 136 + 102 * (i + 1)
+    stroke.update(i * 100, x, 194)
+    stroke.update(i * 100 + 50, x, 194)
+    stroke.update(i * 100 + 100, x, 194)
+  }
+  stroke.finish()
+  while (field.moving) field.advance()
+  assert.ok(Math.abs(field.pigmentMasses()[0].grams - 0.4) < 1e-5)
+  for (let x = 136; x <= 442; x++) assert.equal(field.sampleAt(x, 194), '#F20B21', 'x=' + x)
+})

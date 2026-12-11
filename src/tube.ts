@@ -53,9 +53,12 @@ export class TubeStroke {
     this.doses += added
     // A timer can run just before the next pointer event. Don't stamp a
     // stationary bead into the middle of a moving line.
-    if (!this.length && elapsed - this.lastMove < 50) return added
+    if (!this.length && elapsed - this.lastMove <= 100) return added
+    // Sparse pointer events can travel a long way within one tick. Use more
+    // of the current dose for those segments, without adding any new mass.
+    const movingTarget = Math.max(elapsed / 1000, this.placed + this.length * 0.0009)
     const target =
-      this.length > 0 ? Math.min(elapsed / 1000, this.doses / 10 - 0.001) : (this.doses - 1) / 10
+      this.length > 0 ? Math.min(movingTarget, this.doses / 10 - 0.001) : (this.doses - 1) / 10
     if (target - this.placed >= 0.016) this.flush(target)
     return added
   }

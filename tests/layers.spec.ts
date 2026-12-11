@@ -11,7 +11,7 @@ async function capture(page: Page, name: string, full = false) {
 }
 test('ten taps, delayed hold ticks, cancellation and recent source colors', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/')
+  await page.goto('./')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const canvas = page.locator('canvas'),
     weight = page.locator('.weight')
@@ -49,7 +49,7 @@ for (const engine of ['WebGL', 'Canvas 2D']) {
   test(engine + ' layers, local sampling and whole mix', async ({ page, context }) => {
     test.setTimeout(80000)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await page.goto('/')
+    await page.goto('./')
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     await button('Render lab').click()
     await button(engine).click()
@@ -135,7 +135,7 @@ test('wheel, HSV controls, HEX and RGB channel validation and selected copy', as
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto('/')
+  await page.goto('./')
   const code = page.locator('#hex')
   await code.fill('#22BBFF')
   await expect(page.getByLabel('B channel')).toHaveValue('255')
@@ -163,7 +163,7 @@ test('wheel, HSV controls, HEX and RGB channel validation and selected copy', as
 
 test('dragged dropper places measured drops along the traveled path', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/')
+  await page.goto('./')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('Reset').click()
   await button('Dropper').click()

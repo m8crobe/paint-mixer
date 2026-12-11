@@ -1,4 +1,10 @@
-# AWS 설계와 월 0원 운영 조건
+# 과거 검토 · AWS Amplify 설계와 비용
+
+## v1.0.0 결정
+
+GitHub Pages에서 Vite 빌드 결과만 제공하기로 했습니다. 그래픽·배합 계산과 색 표본 조회는 방문자의 브라우저에서 실행되므로 CDN 정적 호스팅으로 운영할 수 있습니다. GitHub 기본 도메인과 무료 호스팅을 쓰고, 수동 릴리즈 배포와 복구 이력은 GitHub Actions로 관리합니다. 아래는 2026년 12월에 비교한 Amplify 설계의 기록입니다. [현재 배포 절차](../HANDOFF.md#릴리즈와-배포)
+
+## 당시 검토한 운영안
 
 2026-12-08 KST에 AWS 공식 가격표와 사용자 가이드를 열어 확인했다. 대상은 **AWS Amplify Gen 3 Basic에 정적 Vite 앱 하나를 Git으로 연결하는 설계**다. Gen 3와 기존 Amplify Hosting은 설정 형식과 요금 체계가 다르므로 콘솔에서 제품을 확인한 뒤 적용한다. 이번 단계의 산출물은 로컬 빌드와 설계 문서이며 AWS 계정의 자격·리전 가용성·청구액은 실측하지 않았다. [제품 비교](https://docs.aws.amazon.com/amplify/latest/userguide/amplify-gen3-vs-amplify-hosting.html) · [Amplify 요금](https://aws.amazon.com/amplify/pricing/)
 
@@ -14,13 +20,13 @@
 | 영역 | 선택과 이유 |
 |---|---|
 | 프런트엔드 | HTML·JS·CSS·로컬 폰트를 CDN에서 전달한다. 스트로크별 네트워크 왕복이 없고 방문자 인증도 필요 없다. |
-| 색 DB와 계산 API | 36개 표본과 결정적 계산을 번들에 포함한다. API 게이트웨이, Lambda, 관리형 DB는 이 규모의 조회 지연과 운영 항목을 늘린다. |
+| 색 DB와 계산 API | 자체 색 표본과 결정적 계산을 번들에 포함한다. API 게이트웨이, Lambda, 관리형 DB는 이 규모의 조회 지연과 운영 항목을 늘린다. |
 | 레시피 저장과 공유 | 현재는 사용자 색만 기기에 보존한다. 후속안은 버전·HEX·0.1 g 단위 중량을 JSON으로 저장하고 URL fragment로 전달하는 방식이다. import 시 색 수·길이·수치 범위를 제한한다. 서버에 올리지 않아도 동일 비율을 재현할 수 있다. 스트로크 형태 재현에는 별도 경로 기록이 필요하다. |
 | 클라우드 활용 | 변경된 버전의 빌드·전달, 배포 이력과 롤백, CDN 상태 확인에 집중한다. 향후 다중 기기 동기화가 필요해질 때만 저장 서비스 비용을 다시 검토한다. |
 
 ## GitHub와 배포 흐름
 
-사용자가 배포를 승인한 시점에 이 비공개 저장소만 연결한다. production은 main을 추적하고 preview의 자동 빌드 범위는 월간 예산에 맞춰 제한한다. 루트는 저장소 최상단, Node는 22.x, 설치 `npm ci`, 검증 `npm run lint && npm test`, 빌드 `npm run build`, 출력은 `dist`다. 브라우저 E2E는 Chromium을 사용할 수 있는 CI에서 머지 전에 실행한다. 개발 중에는 로컬에서 동일 명령을 실행했다. 자동 배포와 GitHub Actions 워크플로는 활성화하지 않았다. [연속 배포](https://docs.aws.amazon.com/amplify/latest/userguide/continuous-deployment.html) · [빌드 설정](https://docs.aws.amazon.com/amplify/latest/userguide/build-settings.html)
+Amplify 운영안에서는 저장소를 연결한 뒤 main에서 production을 빌드하고 preview는 월간 예산에 맞춰 제한하는 방식을 검토했다. 루트는 저장소 최상단, Node는 22.x, 설치 `npm ci`, 검증 `npm run lint && npm test`, 빌드 `npm run build`, 출력은 `dist`다. 브라우저 E2E는 Chromium을 사용할 수 있는 CI에서 머지 전에 실행한다. 개발 중에는 로컬에서 동일 명령을 실행했다. 자동 배포와 GitHub Actions 워크플로는 활성화하지 않았다. [연속 배포](https://docs.aws.amazon.com/amplify/latest/userguide/continuous-deployment.html) · [빌드 설정](https://docs.aws.amazon.com/amplify/latest/userguide/build-settings.html)
 
 ## 비용과 한도
 

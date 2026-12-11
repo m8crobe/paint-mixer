@@ -19,7 +19,7 @@ async function drag(page: Page) {
 test('engine switch, pointer mixing, full canvas and ratio preservation', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto('/')
+  await page.goto('./')
   for (const name of ['WebGL', 'Canvas 2D']) {
     await selectEngine(page, name)
     const c = page.locator('canvas')
@@ -40,7 +40,7 @@ test('custom hex, picker, saved colors, exact grams and all copy formats', async
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto('/')
+  await page.goto('./')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   const code = page.locator('#hex')
   await code.fill('invalid')
@@ -71,7 +71,7 @@ test('custom hex, picker, saved colors, exact grams and all copy formats', async
   }
 })
 test('continuous pour stops on release and reset clears recipe', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.getByRole('button', { name: /^Dropper/ }).focus()
   await page.keyboard.press('2')
   await expect(page.getByRole('button', { name: /^Dropper/ })).toHaveAttribute(
@@ -102,7 +102,7 @@ test('continuous pour stops on release and reset clears recipe', async ({ page }
 test('renderer comparison exposes both models and fallback preserves the scene', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.getByRole('button', { name: 'Render lab', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('#1C1B4E')
   await expect(page.getByRole('dialog')).toContainText('#5A2B8C')
@@ -129,7 +129,7 @@ test('unavailable WebGL initializes a usable Canvas 2D surface', async ({ page }
       },
     })
   })
-  await page.goto('/')
+  await page.goto('./')
   await enginePanel(page)
   await expect(page.getByRole('button', { name: 'WebGL', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -145,7 +145,7 @@ test.describe('touch', () => {
     deviceScaleFactor: 1,
   })
   test('touch pour and spatula drag without horizontal overflow', async ({ page, context }) => {
-    await page.goto('/')
+    await page.goto('./')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const surfaceWidth = (await page.locator('.surface').boundingBox())!.width
     for (const panel of ['.library', '.dispenser']) {
@@ -189,7 +189,7 @@ test.describe('touch', () => {
 })
 
 test('partial redraw matches a full reconstruction in each engine', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   for (const [engine, other] of [
     ['Canvas 2D', 'WebGL'],
     ['WebGL', 'Canvas 2D'],
@@ -214,7 +214,7 @@ test('invalid saved swatches and denied clipboard leave paint controls usable', 
       value: { writeText: () => Promise.reject(Error('Denied')) },
     })
   })
-  await page.goto('/')
+  await page.goto('./')
   await page.getByLabel('Copy color code').click()
   await expect(page.getByRole('status')).toContainText('select the code')
   await page.locator('.presets summary').click()
@@ -229,7 +229,7 @@ test('invalid saved swatches and denied clipboard leave paint controls usable', 
 test('a released pour keeps spreading at fixed weight and then sleeps', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
-  await page.goto('/')
+  await page.goto('./')
   await selectEngine(page, 'Canvas 2D')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await page.getByRole('button', { name: /^Dropper/ }).click()

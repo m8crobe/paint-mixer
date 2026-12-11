@@ -1,0 +1,114 @@
+{
+  "webgl": {
+    "sample": {
+      "chromatic": 58044,
+      "nearPigment": [
+        7019,
+        5517,
+        12569
+      ],
+      "white": 1375
+    },
+    "fresh": {
+      "chromatic": 16532,
+      "nearPigment": [
+        8158,
+        0,
+        0
+      ],
+      "white": 415
+    },
+    "drop": {
+      "chromatic": 19599,
+      "nearPigment": [
+        10181,
+        0,
+        0
+      ],
+      "white": 307
+    },
+    "contact": {
+      "chromatic": 26707,
+      "nearPigment": [
+        9307,
+        907,
+        0
+      ],
+      "white": 401
+    },
+    "stroke": {
+      "chromatic": 24933,
+      "nearPigment": [
+        2191,
+        1035,
+        0
+      ],
+      "white": 21
+    },
+    "repeated": {
+      "chromatic": 17692,
+      "nearPigment": [
+        2148,
+        0,
+        0
+      ],
+      "white": 178
+    }
+  },
+  "canvas": {
+    "sample": {
+      "chromatic": 58003,
+      "nearPigment": [
+        6993,
+        5528,
+        12558
+      ],
+      "white": 1376
+    },
+    "fresh": {
+      "chromatic": 17103,
+      "nearPigment": [
+        8469,
+        0,
+        0
+      ],
+      "white": 387
+    },
+    "drop": {
+      "chromatic": 19604,
+      "nearPigment": [
+        10183,
+        0,
+        0
+      ],
+      "white": 305
+    },
+    "contact": {
+      "chromatic": 26704,
+      "nearPigment": [
+        9306,
+        905,
+        0
+      ],
+      "white": 400
+    },
+    "stroke": {
+      "chromatic": 26155,
+      "nearPigment": [
+        2274,
+        846,
+        0
+      ],
+      "white": 18
+    },
+    "repeated": {
+      "chromatic": 26745,
+      "nearPigment": [
+        2313,
+        351,
+        0
+      ],
+      "white": 93
+    }
+  }
+}

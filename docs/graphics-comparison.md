@@ -1,4 +1,28 @@
 # 그래픽 실험
+## 매니큐어 광택과 불투명 페인트
+
+직전 샘플은 세 색에 비슷한 흰 테가 둘러져 평평한 일러스트처럼 보였다. 개선한 표면에서는 넓은 액면에 원색이 드러나고, 빛을 향해 휜 가장자리에서 반사가 길어진다. 칼이 얇은 막을 만들면 같은 광원이 짧게 끊어져 비친다. 두 버전에 같은 7/7/12 g 배합과 포인터 경로를 적용했다. [이전 구현](https://github.com/m8crobe/paint-mixer/commit/b95d775) · [개선 구현](https://github.com/m8crobe/paint-mixer/commit/6a55b89)
+
+![실제 브라우저에서 같은 장면을 나란히 촬영한 WebGL 비교](evidence/wet-paint/comparison.jpg)
+
+- **촬영.** 초기 샘플, 레드 8 g 투입 32 ms 뒤, 정착 뒤, 블루 6 g을 눌러 부은 뒤, 같은 14 g 경계를 한 번과 일곱 번 가로지른 뒤를 캡처했다. 격자는 680 × 404, 브라우저는 1440 × 960, DPR 1이다. 두 버전을 각각 빌드하고 Playwright의 가상 시계로 투입 시간을 고정했다. 엔진별 스파출라 변형 방식이 달라 혼합 비교는 같은 엔진 안에서 읽는다. [Canvas 2D 비교](evidence/wet-paint/canvas-comparison.jpg) · [이전 원본](evidence/wet-paint/before) · [개선 원본](evidence/wet-paint/after)
+- **재질.** 현재 두께와 8방향 높이 표본으로 기울기를 계산한다. 비스듬한 시선으로 액면을 찾아 윗면과 가장자리의 미세한 시차를 표현한다. 현재 법선의 반사 방향으로 면광원과 보조광의 휘도를 읽어 프레넬 반사를 적용한다. 얇은 막은 유한 두께 Kubelka–Munk 근사로 바탕색을 일부 통과시킨다. 붓기와 스파출라가 바꾸는 높이·안료장에 매번 같은 계산을 적용한다. [조명 모델](../src/graphics/studio.ts) · [WebGL](../src/graphics/webgl.ts) · [Canvas](../src/graphics/canvas.ts)
+- **발색과 광택.** 붉은 8 g이 안정됐을 때 유채색 픽셀 중 선택 RGB와 채널별 차가 8 이하인 비율은 WebGL 61.3% → 51.9%, Canvas 61.3% → 51.9%였다. 몸체에 방향성 있는 명암이 생겨 선택값 근처의 면적은 줄었다. 스파출라 첫 획 뒤 WebGL 캡처에서 세 채널이 모두 244 이상인 부분은 21픽셀이었다. 사진과의 일치도는 측정하지 않았다. [이전 픽셀 측정](evidence/wet-paint/before/pixels.json) · [개선 픽셀 측정](evidence/wet-paint/after/pixels.json)
+
+| 25 g 스트로크 120회씩 | 이전 중앙값 / p95 | 개선 중앙값 / p95 |
+|---|---:|---:|
+| Canvas 2D | 13.8 / 17.4 ms | 37.1 / 51.0 ms |
+| WebGL 2 · SwiftShader | 22.8 / 43.2 ms | 16.8 / 29.4 ms |
+
+각 표본에는 물감 이동, 활성 유동 1틱, 그리기, 동기 픽셀 읽기까지 포함된다. WebGL에서는 조명과 얇은 막 계산을 셰이더에 맡길 수 있어 기본 경로로 사용한다. Canvas 폴백은 광원 표와 변경 영역을 재사용한다. 소프트웨어 환경의 Canvas 경로는 이전 재질보다 느려서 저사양 기기에서의 입력 지연과 배터리 사용량을 우선 확인해야 한다. 실제 모바일 GPU의 입력 지연은 별도 측정이 필요하다. [기존 측정](evidence/lacquer/after/profile/benchmark.json) · [현재 측정](evidence/wet-paint/after/profile/benchmark.json) · [모바일 뷰포트](evidence/wet-paint/after/profile/mobile.png)
+
+**재현 방법.** 두 빌드를 서로 다른 포트로 서빙한 뒤 아래 명령을 현재 체크아웃에서 실행한다. 첫 두 명령은 같은 단계의 PNG와 화면 픽셀 집계를 갱신하고, 마지막 명령은 별도 서버를 열어 성능을 측정한다.
+
+```sh
+node tests/lacquer-capture.mjs before http://127.0.0.1:4178
+node tests/lacquer-capture.mjs after http://127.0.0.1:3000
+npm run compare
+```
 
 ## 매니큐어 레퍼런스
 
@@ -19,7 +43,7 @@
 
 **처리 시간.** 각 엔진에서 짧은 스트로크, 흐름 1틱, 표시 및 1픽셀 동기 읽기를 120회 측정했다. SwiftShader에서 중앙값/95백분위는 Canvas 2D 13.8/17.4 ms, WebGL 22.8/43.2 ms였다. 이전 액체 버전에서 Canvas 중앙값은 8.5 ms였다. 새 Canvas 경로는 대각선 기울기와 픽셀별 반사율 역변환을 계산한다.
 
-**재현.** 현재 체크아웃의 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000`으로 운영 빌드를 촬영한다. 이전 커밋을 따로 빌드해 서빙하고 첫 인수를 `before`로 지정하면 대조군을 재현할 수 있다. 자동화는 투입 후 정착, 총중량 14 g, 각 장면의 흰 반사와 단색 면의 발색을 확인한다. 선택 색은 별도 파일이나 이미지 없이 현재 높이장과 흡수계수에서 계산된다. [캡처·픽셀 측정 코드](../tests/lacquer-capture.mjs) · [현재 처리 시간](evidence/lacquer/after/profile/benchmark.json)
+**재현.** 이전 매니큐어 재질은 `b95d775`를 빌드해 서빙한 뒤 현재 체크아웃의 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000 lacquer`로 촬영할 수 있다. 이전 커밋을 따로 빌드해 서빙하고 첫 인수를 `before`로 지정하면 대조군을 재현할 수 있다. 자동화는 투입 후 정착, 총중량 14 g, 각 장면의 흰 반사와 단색 면의 발색을 확인한다. 선택 색은 별도 파일이나 이미지 없이 현재 높이장과 흡수계수에서 계산된다. [캡처·픽셀 측정 코드](../tests/lacquer-capture.mjs) · [현재 처리 시간](evidence/lacquer/after/profile/benchmark.json)
 
 ## 액체 페인트 실험
 

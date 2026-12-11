@@ -43,3 +43,9 @@ Node 22에서 `npm ci && npm run dev`를 실행한다. 기본 5173 포트에서 
 현재 샘플은 레드·스카이 블루·바이올렛 7/7/12 g이다. 작은 방울의 질량은 각 색 총량에 포함된다. 샘플 복원, 직접 붓기, 스파출라 조작은 같은 높이·농도장을 사용한다. 광택을 수정할 때는 `webgl.ts`의 GLSL과 `canvas.ts`의 소프트웨어 계산을 함께 점검한다.
 
 프로덕션 서버에서 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000`을 실행하면 초기 샘플, 단색 8 g, 두 색의 접촉, 한 획의 실제 화면과 발색 측정값이 생성된다. `npm run compare`의 현재 기본 출력은 `docs/evidence/lacquer/after/profile`이다. Antigravity는 실기기에서 얇게 펴진 부분의 흰 반사가 끊기는지, 작은 방울을 확대했을 때 가장자리 계단이 얼마나 드러나는지 확인한다. [단계별 비교](docs/graphics-comparison.md#매니큐어-레퍼런스)
+
+## 2026-12-11 KST · 현재 매니큐어·페인트 재질 인수인계
+
+구현은 `6a55b89`, 직전 기준은 `b95d775`다. `src/graphics/studio.ts`에서 면광원의 방향·크기·휘도를 정하며 WebGL과 Canvas가 같은 휘도 표를 읽는다. 법선, 지면 투영, 프레넬 계수나 색막 두께를 조정하면 두 렌더러의 대응 계산과 변경 영역 여유 폭을 함께 확인한다. 큰 샘플의 마지막 소량 투입과 위쪽의 작은 세 방울도 배합 중량에 포함된다.
+
+빌드 후 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000`으로 여섯 장면을 양쪽 엔진에서 재현한다. `npm run compare`의 현재 출력은 `docs/evidence/wet-paint/after/profile`이다. 이전 매니큐어 실험의 네 장면은 세 번째 인수 `lacquer`로 선택할 수 있다. 실제 휴대전화에서 14 g 첫 획의 얇은 막, 일곱 획 뒤의 어두운 혼합색과 입력 지연을 우선 검토한다. [두 엔진의 비교·측정](docs/graphics-comparison.md#매니큐어-광택과-불투명-페인트)

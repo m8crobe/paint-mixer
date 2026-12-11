@@ -1,4 +1,4 @@
-import { absorb, rgb, sample, type RGB } from '../color'
+import { absorb, reflect, hexOf, rgb, sample, type RGB } from '../color'
 import { FilmFlow } from './flow'
 export const W = 680,
   H = 404
@@ -9,20 +9,120 @@ const smooth = (x: number) => {
   return t * t * (3 - 2 * t)
 }
 const coeff = (hex: string) => rgb(hex).map(absorb) as RGB
-// RGBA-like cells store height and local K/S in three bands.
+// Each stratum stores thickness followed by the mass fraction of each source pigment.
 export class Field {
-  data = new Float32Array(W * H * 4)
+  private colors: string[] = []
+  private bands: RGB[] = []
+  private stride = 1
+  private film = new Float32Array(W * H)
+  private bed = new Float32Array(W * H)
+  private scratch = new Float32Array(W * H)
+  private phase = new Int32Array(W * H)
+  readonly surface = new Float32Array(W * H * 4)
+  private bulk = new Float32Array(W * H * 4)
+  private stale = true
   private flow = new FilmFlow(W, H)
-  get moving() {
-    return this.flow.moving
+  private blend: { target: number[]; tick: number; x: number; y: number } | null = null
+  private pigment(hex: string) {
+    const found = this.colors.indexOf(hex)
+    if (found >= 0) return found + 1
+    const stride = this.stride + 1
+    const grow = (old: Float32Array) => {
+      const next = new Float32Array(W * H * stride)
+      for (let i = 0; i < W * H; i++)
+        for (let c = 0; c < this.stride; c++) next[i * stride + c] = old[i * this.stride + c]
+      return next
+    }
+    this.film = grow(this.film)
+    this.bed = grow(this.bed)
+    this.scratch = new Float32Array(this.film.length)
+    this.stride = stride
+    this.colors.push(hex)
+    this.bands.push(coeff(hex))
+    return stride - 1
   }
+  private raster(index: number, bulk: boolean, dest: Float32Array) {
+    const k = index * this.stride, h = this.film[k], base = this.bed[k], total = h + base
+    const out = index * 4
+    dest[out] = total
+    dest[out+1] = dest[out+2] = dest[out+3] = 0
+    if (!total) return
+    for (let c = 1; c < this.stride; c++) {
+      const fraction = bulk ? (this.film[k+c]*h + this.bed[k+c]*base)/total :
+        (h > 0.00001 ? this.film[k+c] : this.bed[k+c])
+      if (!fraction) continue
+      for (let b = 0; b < 3; b++) dest[out+1+b] += fraction*this.bands[c-1][b]
+    }
+  }
+  get data() {
+    if (this.stale) {
+      for (let i=0; i<W*H; i++) this.raster(i,true,this.bulk)
+      this.stale=false
+    }
+    return this.bulk
+  }
+  sampleAt(x:number,y:number) {
+    // Resolve the same short oblique ray as the wet-coat shader.
+    const ix=Math.min(W-1,Math.max(0,Math.round(x))), iy=Math.min(H-1,Math.max(0,Math.round(y)))
+    const index=(dy:number)=>Math.min(H-1,iy+dy)*W+ix
+    const depth=(dy:number)=>{const k=index(dy)*this.stride;return this.film[k]+this.bed[k]}
+    const offset=(h:number)=>Math.min(8,.56*(1.45*h/(1+.035*h)+2.25*h/(.27+h)))
+    let d=offset(Math.max(depth(0),depth(3)))
+    for(let i=0;i<2;i++){const n=Math.floor(d);d=offset(depth(n)*(1-(d-n))+depth(n+1)*(d-n))}
+    const n=Math.floor(d), f=d-n, a=index(n), b=index(n+1), ha=depth(n)*(1-f), hb=depth(n+1)*f
+    if(ha+hb<.115)return null
+    this.raster(a,false,this.surface);this.raster(b,false,this.surface)
+    return hexOf([1,2,3].map(c=>reflect((ha*this.surface[a*4+c]+hb*this.surface[b*4+c])/(ha+hb))) as RGB)
+  }
+  pigmentMasses() {
+    const sums=this.colors.map(()=>0)
+    for(let k=0;k<this.film.length;k+=this.stride) {
+      if(!this.film[k]&&!this.bed[k])continue
+      for(let c=1;c<this.stride;c++) sums[c-1]+=(this.film[k]*this.film[k+c]+this.bed[k]*this.bed[k+c])/VOLUME_PER_GRAM
+    }
+    return sums.map((grams,i)=>({hex:this.colors[i],grams}))
+  }
+  private lift(k:number,portion:number) {
+    const amount=this.bed[k]*portion
+    if (!amount) return
+    const total=this.film[k]+amount
+    for(let c=1;c<this.stride;c++)this.film[k+c]+=(this.bed[k+c]-this.film[k+c])*amount/total
+    this.film[k]=total
+    this.bed[k]-=amount
+  }
+  mixAll() {
+    const masses=this.pigmentMasses(), total=masses.reduce((s,p)=>s+p.grams,0)
+    if(!total)return
+    let x=0,y=0
+    for(let i=0;i<W*H;i++) {
+      const k=i*this.stride,h=this.bed[k]+this.film[k]
+      if(!h)continue
+      x+=(i%W)*h;y+=Math.floor(i/W)*h
+      this.lift(k,1);this.phase[i]=-1
+    }
+    this.blend={target:masses.map(p=>p.grams/total),tick:0,x:x/(total*VOLUME_PER_GRAM),y:y/(total*VOLUME_PER_GRAM)}
+    this.invalidate(0,0,W,H)
+  }
+  get moving() {return this.flow.moving || !!this.blend}
   advance() {
-    const box = this.flow.step(this.data)
+    const blend=this.blend
+    if(blend) {
+      const angle=blend.tick*.35
+      this.pull(blend.x+40*Math.cos(angle),blend.y+28*Math.sin(angle),-3*Math.sin(angle),3*Math.cos(angle),true)
+      const fraction=1/(22-blend.tick++)
+      for(let k=0;k<this.film.length;k+=this.stride) {
+        if(!this.film[k])continue
+        for(let c=1;c<this.stride;c++)this.film[k+c]+=(blend.target[c-1]-this.film[k+c])*fraction
+      }
+      if(blend.tick===22)this.blend=null
+      this.invalidate(0,0,W,H)
+    }
+    const box = this.flow.step(this.film,this.stride,this.bed,this.phase)
     if (box) this.invalidate(box.left, box.top, box.right, box.bottom)
   }
-  private scratch = new Float32Array(this.data.length)
   private dirty: { left: number; top: number; right: number; bottom: number } | null = null
   private invalidate(left: number, top: number, right: number, bottom: number) {
+    this.stale=true
     const old = this.dirty
     this.dirty = {
       left: Math.max(0, Math.min(old?.left ?? W, Math.floor(left) - 16)),
@@ -34,17 +134,21 @@ export class Field {
   takeDamage(full: boolean) {
     const rect = full ? { left: 0, top: 0, right: W, bottom: H } : this.dirty
     this.dirty = null
+    if(rect)for(let y=rect.top;y<rect.bottom;y++)for(let x=rect.left;x<rect.right;x++)this.raster(y*W+x,false,this.surface)
     return rect
   }
   clear() {
     this.flow.reset()
-    this.data.fill(0)
+    this.blend=null
+    this.colors=[];this.bands=[];this.stride=1
+    this.film=new Float32Array(W*H);this.bed=new Float32Array(W*H);this.scratch=new Float32Array(W*H);this.phase.fill(0)
     this.invalidate(0, 0, W, H)
   }
   deposit(x: number, y: number, hex: string, grams: number) {
-    const color = coeff(hex)
-    const center = (Math.round(y) * W + Math.round(x)) * 4
-    const sourceDepth = this.data[center]
+    this.blend=null
+    const color = this.pigment(hex), stride=this.stride
+    const center = (Math.round(y) * W + Math.round(x)) * stride
+    const sourceDepth = this.film[center]+this.bed[center]
     const wetness = Math.min(1.9, Math.sqrt(sourceDepth) * 0.54)
     // Small isolated beads resist spreading; a wet substrate still lets them run.
     const beadScale = Math.min(1, (grams / 0.3) ** 0.2)
@@ -75,7 +179,7 @@ export class Field {
         const bend = 0.145 * (u * u - 0.25) + 0.07 * u
         const cross = (v - bend) / (1 - 0.14 * u + 0.07 * cos * (1 - u * u))
         const edge = 1 - u * u - cross * cross
-        const k = (j * W + i) * 4
+        const k = (j * W + i) * stride
         const height =
           edge > 0
             ? ((1 - wetFraction) * Math.sqrt(edge) + wetFraction * edge * edge) *
@@ -83,7 +187,7 @@ export class Field {
             : 0
         // A neighbouring bank diverts part of the inflow into lower cells.
         // Normalize after this step so changing the route keeps the full dose.
-        const bank = Math.max(0, this.data[k] - sourceDepth) / (0.35 + 0.12 * chargeDepth)
+        const bank = Math.max(0, this.film[k]+this.bed[k] - sourceDepth) / (0.35 + 0.12 * chargeDepth)
         const fill = height / (1 + bank * bank)
         this.scratch[k] = fill
         volume += fill
@@ -91,14 +195,19 @@ export class Field {
     const scale = (grams * VOLUME_PER_GRAM) / volume
     for (let j = top; j <= bottom; j++)
       for (let i = left; i <= right; i++) {
-        const k = (j * W + i) * 4,
+        const k = (j * W + i) * stride,
           added = this.scratch[k] * scale
         if (added === 0) continue
-        const previous = this.data[k],
-          total = previous + added
-        for (let c = 0; c < 3; c++)
-          this.data[k + c + 1] = (this.data[k + c + 1] * previous + color[c] * added) / total
-        this.data[k] = total
+        const previous=this.film[k]
+        const cell=j*W+i
+        if(previous && this.phase[cell] !== color) {
+          const buried=this.bed[k]+previous
+          for(let c=1;c<stride;c++)this.bed[k+c]+=(this.film[k+c]-this.bed[k+c])*previous/buried
+          this.bed[k]=buried; this.film[k]=0
+        }
+        this.phase[cell]=color
+        this.film[k]+=added
+        for(let c=1;c<stride;c++)this.film[k+c]=c===color?1:0
       }
   }
   seed() {
@@ -119,6 +228,7 @@ export class Field {
   stroke(x: number, y: number, dx: number, dy: number, fold = false) {
     const length = Math.hypot(dx, dy)
     if (length < 0.01) return
+    this.blend=null
     this.flow.wake(
       Math.min(x, x - dx) - 50,
       Math.min(y, y - dy) - 50,
@@ -132,7 +242,7 @@ export class Field {
   private pull(x: number, y: number, dx: number, dy: number, fold: boolean) {
     const radius = 45,
       len = Math.hypot(dx, dy),
-      data = this.data,
+      stride=this.stride, data = this.film,
       acc = this.scratch
     const x0 = Math.max(0, Math.floor(x - radius - 13)),
       x1 = Math.min(W - 1, Math.ceil(x + radius + 13))
@@ -143,27 +253,31 @@ export class Field {
       forwardY = dy / len
     // Accumulate mass times absorption. At the boundary a parcel stays in the
     // outermost cell, so a knife stroke cannot create or discard pigment.
-    for (let j = y0; j <= y1; j++) acc.fill(0, (j * W + x0) * 4, (j * W + x1 + 1) * 4)
+    for (let j = y0; j <= y1; j++) acc.fill(0, (j * W + x0) * stride, (j * W + x1 + 1) * stride)
     const add = (to: number, from: number, h: number) => {
+      if(h && to!==from)this.phase[to/stride]=-1
       acc[to] += h
-      for (let c = 1; c <= 3; c++) acc[to + c] += h * data[from + c]
+      for (let c = 1; c < stride; c++) acc[to + c] += h * data[from + c]
     }
     for (let j = y0; j <= y1; j++)
       for (let i = x0; i <= x1; i++) {
-        const k = (j * W + i) * 4,
-          h = data[k]
-        if (h === 0) continue
+        const k = (j * W + i) * stride,
+          initialHeight = data[k]
+        if (initialHeight === 0 && !this.bed[k]) continue
         const rx = i - x,
           ry = j - y
         const along = (rx * forwardX + ry * forwardY) / 23
         const across = (-rx * forwardY + ry * forwardX) / radius
         const contact = 1 - smooth((Math.hypot(across, along) - 0.42) / 0.58)
         if (contact === 0) {
-          add(k, k, h)
+          add(k, k, initialHeight)
           continue
         }
         // A flat blade leaves a thin bed. Thick paint escapes toward the
         // sides and collects at the leading edge as contact pressure drops.
+        this.lift(k,1-Math.exp(-.17*len*contact))
+        this.phase[j*W+i]=-1
+        const h=data[k]
         const pressure = (contact * h) / (h + 0.85)
         // A slightly tilted blade has a leading corner. The incoming sheet
         // wraps around that corner before slipping back into the trail.
@@ -182,10 +296,10 @@ export class Field {
           nextY = Math.min(H - 1, iy + 1)
         const mobile = Math.max(0, h - 0.16) * 0.86
         add(k, k, h - mobile)
-        add((iy * W + ix) * 4, k, mobile * (1 - fx) * (1 - fy))
-        add((iy * W + nextX) * 4, k, mobile * fx * (1 - fy))
-        add((nextY * W + ix) * 4, k, mobile * (1 - fx) * fy)
-        add((nextY * W + nextX) * 4, k, mobile * fx * fy)
+        add((iy * W + ix) * stride, k, mobile * (1 - fx) * (1 - fy))
+        add((iy * W + nextX) * stride, k, mobile * fx * (1 - fy))
+        add((nextY * W + ix) * stride, k, mobile * (1 - fx) * fy)
+        add((nextY * W + nextX) * stride, k, mobile * fx * fy)
       }
     // Slump steep banks while the blade is moving. Exchange a parcel
     // including its three absorption masses, always downhill and in bounds.
@@ -195,10 +309,11 @@ export class Field {
       const high = acc[a] > acc[b] ? a : b,
         low = high === a ? b : a
       const volume = excess * 0.36 * Math.min(1, len / 3)
+      this.phase[low/stride]=-1
       const fraction = volume / acc[high]
       acc[high] -= volume
       acc[low] += volume
-      for (let c = 1; c <= 3; c++) {
+      for (let c = 1; c < stride; c++) {
         const transported = acc[high + c] * fraction
         acc[high + c] -= transported
         acc[low + c] += transported
@@ -215,18 +330,18 @@ export class Field {
             1
           )
             continue
-          const k = (j * W + i) * 4,
+          const k = (j * W + i) * stride,
             direction = pass % 2 === 0 ? 1 : -1
-          level(k, k + direction * 4)
-          level(k, k + direction * W * 4)
+          level(k, k + direction * stride)
+          level(k, k + direction * W * stride)
         }
     }
     for (let j = y0; j <= y1; j++)
       for (let i = x0; i <= x1; i++) {
-        const k = (j * W + i) * 4,
+        const k = (j * W + i) * stride,
           h = acc[k]
         data[k] = h
-        for (let c = 1; c <= 3; c++) data[k + c] = h > 0 ? acc[k + c] / h : 0
+        for (let c = 1; c < stride; c++) data[k + c] = h > 0 ? acc[k + c] / h : 0
       }
   }
 }

@@ -159,7 +159,7 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
         rect.bottom - rect.top,
         gl.RGBA,
         gl.FLOAT,
-        field.data,
+        field.surface,
       )
       gl.scissor(rect.left, H - rect.bottom, rect.right - rect.left, rect.bottom - rect.top)
       gl.drawArrays(gl.TRIANGLES, 0, 3)

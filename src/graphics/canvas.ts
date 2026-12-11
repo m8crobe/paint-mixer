@@ -50,7 +50,7 @@ export function canvasRenderer(canvas: HTMLCanvasElement, field: Field): Rendere
       const dirty = field.takeDamage(initial)
       initial = false
       if (!dirty) return
-      const d = field.data
+      const d = field.surface
       // The field damage includes the normal, projected view and shadow halos.
       // Cache slopes once so neighbouring output pixels can interpolate them.
       for (let y = dirty.top; y < dirty.bottom; y++) {

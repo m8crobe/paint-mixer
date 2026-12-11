@@ -242,3 +242,27 @@ test('a nearby impact leaves the current outside its circular reach untouched', 
       assert.ok(Math.abs(alone[k] - adjacent[k]) < 1e-6)
     }
 })
+
+test('layered doses, knife entrainment and whole-palette mixing conserve every source', () => {
+  const f=new Field()
+  f.deposit(260,190,'#EF3421',12)
+  f.deposit(260,190,'#09A9FA',2)
+  f.deposit(540,140,'#A152FF',4)
+  const settle=()=>{while(f.moving)f.advance()}
+  settle()
+  assert.equal(f.sampleAt(260,190),'#09A9FA')
+  assert.equal(f.sampleAt(540,140),'#A152FF')
+  assert.equal(f.sampleAt(10,10),null)
+  const before=f.pigmentMasses()
+  for(let i=0;i<4;i++) f.stroke(285,190,45,0,true)
+  settle()
+  assert.notEqual(f.sampleAt(260,190),'#09A9FA')
+  assert.equal(f.sampleAt(540,140),'#A152FF')
+  const expected=mix(before)
+  f.mixAll()
+  settle()
+  for(const x of [265,540])assert.equal(f.sampleAt(x,x===265?190:140),expected)
+  f.pigmentMasses().forEach((p,i)=>close(p.grams,before[i].grams))
+  f.deposit(265,190,'#FFEE11',1)
+  assert.equal(f.sampleAt(265,190),'#FFEE11')
+})

@@ -1,0 +1,78 @@
+{
+  "webgl": {
+    "sample": {
+      "chromatic": 49784,
+      "nearPigment": [
+        0,
+        0,
+        0
+      ],
+      "white": 0
+    },
+    "drop": {
+      "chromatic": 19121,
+      "nearPigment": [
+        669,
+        0,
+        0
+      ],
+      "white": 0
+    },
+    "contact": {
+      "chromatic": 28954,
+      "nearPigment": [
+        688,
+        148,
+        0
+      ],
+      "white": 0
+    },
+    "stroke": {
+      "chromatic": 26928,
+      "nearPigment": [
+        1620,
+        899,
+        0
+      ],
+      "white": 0
+    }
+  },
+  "canvas": {
+    "sample": {
+      "chromatic": 49927,
+      "nearPigment": [
+        0,
+        0,
+        0
+      ],
+      "white": 0
+    },
+    "drop": {
+      "chromatic": 19143,
+      "nearPigment": [
+        9067,
+        0,
+        0
+      ],
+      "white": 0
+    },
+    "contact": {
+      "chromatic": 28998,
+      "nearPigment": [
+        6281,
+        359,
+        0
+      ],
+      "white": 0
+    },
+    "stroke": {
+      "chromatic": 28452,
+      "nearPigment": [
+        3212,
+        1710,
+        0
+      ],
+      "white": 0
+    }
+  }
+}

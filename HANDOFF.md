@@ -4,7 +4,7 @@
 
 로컬 저장소와 비공개 GitHub 저장소의 작업 브랜치는 `main`이다. 최초 Canvas 단독 프로토타입은 `d540eb3`, 두 렌더러·UI·테스트 구현은 `c50d0d7`에 있다. 최근 기록과 캡처는 [개발 일지](docs/development-log.md)와 [그래픽 비교](docs/graphics-comparison.md)에 있다.
 
-Node 22에서 `npm ci && npm run dev`를 실행한다. 기본 5173 포트에서 열리는 첫 샘플은 26.0 g / `#746E64`다. Render lab의 기하평균 대조값은 `#A17878`다. 현재 Cloud 환경은 3000 포트에서 빌드 결과를 개인 HTTP Preview로 제공한다. 이 프리뷰의 수명은 작업 환경에 종속된다.
+Node 22에서 `npm ci && npm run dev`를 실행한다. 기본 5173 포트에서 열리는 첫 샘플은 26.0 g / `#1C1B4E`다. Render lab의 기하평균 대조값은 `#5A2B8C`다. 현재 Cloud 환경은 3000 포트에서 빌드 결과를 개인 HTTP Preview로 제공한다. 이 프리뷰의 수명은 작업 환경에 종속된다.
 
 ## 코드 지도
 
@@ -37,3 +37,9 @@ Node 22에서 `npm ci && npm run dev`를 실행한다. 기본 5173 포트에서 
 1. 단위 테스트 17개와 Chromium 시나리오 9개, 린트·빌드가 통과했다. 기준 25 g 혼합에서 1회·7회 후 농도 분산 비율은 0.9428·0.7896이다. 두 방식 모두 자체 부분 갱신 결과가 정착된 전체 재구성 화면과 일치한다.
 2. 이전 구현은 별도 디렉터리에서 빌드해 두고 현재 체크아웃의 캡처 스크립트로 두 서버를 지정한다. `npm run compare`의 기본 출력은 `docs/evidence/liquid/after`다. 기준 버전은 `npm run compare -- before /path/to/baseline`으로 재현한다. [실험 절차](docs/graphics-comparison.md#액체-페인트-실험)
 3. 다음 검토에서는 청색과 밝은 안료가 닿는 부분의 층 표현, 넓은 단색면에서 반사 모양이 지나치게 선명한지, 실제 휴대전화에서 연속 투입 후 정착하는 동안의 입력 지연을 살펴본다. 스크린샷의 면적 증가와 두께 측정은 별개이므로 격자 적분과 영상을 함께 보존한다. [개발 일지](docs/development-log.md)
+
+## 2026-12-11 KST · 매니큐어 재질
+
+현재 샘플은 레드·스카이 블루·바이올렛 7/7/12 g이다. 작은 방울의 질량은 각 색 총량에 포함된다. 샘플 복원, 직접 붓기, 스파출라 조작은 같은 높이·농도장을 사용한다. 광택을 수정할 때는 `webgl.ts`의 GLSL과 `canvas.ts`의 소프트웨어 계산을 함께 점검한다.
+
+프로덕션 서버에서 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000`을 실행하면 초기 샘플, 단색 8 g, 두 색의 접촉, 한 획의 실제 화면과 발색 측정값이 생성된다. `npm run compare`의 현재 기본 출력은 `docs/evidence/lacquer/after/profile`이다. Antigravity는 실기기에서 얇게 펴진 부분의 흰 반사가 끊기는지, 작은 방울을 확대했을 때 가장자리 계단이 얼마나 드러나는지 확인한다. [단계별 비교](docs/graphics-comparison.md#매니큐어-레퍼런스)

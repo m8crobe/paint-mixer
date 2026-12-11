@@ -1,5 +1,26 @@
 # 그래픽 실험
 
+## 매니큐어 레퍼런스
+
+2026-12-11에 제공된 사진에서 넓은 원색 면, 오른쪽 위에서 휘어지는 흰 반사, 반대편의 얇은 반사와 둥근 접촉선을 기준으로 삼았다. 기준 빌드는 `777f8b5`, 재질 구현은 `f0cc213`이다. 비교표의 첫 행에는 각 버전의 시작 샘플이 있으며 나머지 세 행은 색·중량·입력 경로를 동일하게 맞췄다.
+
+![이전 액체 모델과 매니큐어 재질의 동일 경로 WebGL 캡처](evidence/lacquer/comparison.jpg)
+
+| 장면 | WebGL 2 | Canvas 2D |
+|---|---|---|
+| 초기 26 g 샘플 | [초기 화면](evidence/lacquer/after/webgl-sample.png) | [초기 화면](evidence/lacquer/after/canvas-sample.png) |
+| 정량 투입한 레드 8 g | [단색](evidence/lacquer/after/webgl-drop.png) | [단색](evidence/lacquer/after/canvas-drop.png) |
+| 스카이 블루를 1.9초간 눌러 6 g 추가 | [접촉](evidence/lacquer/after/webgl-contact.png) | [접촉](evidence/lacquer/after/canvas-contact.png) |
+| 경계를 스파출라로 1회 통과 | [혼합](evidence/lacquer/after/webgl-stroke.png) | [혼합](evidence/lacquer/after/canvas-stroke.png) |
+
+표면 기울기를 가로·세로·대각선의 높이 차로 추정한다. 반사 방향에 길쭉한 곡면 광원이 들어오는 구간에서만 흰색을 더하고, 나머지 면에는 안료 색에 비례하는 약한 명암을 적용한다. 얇은 접촉 그림자는 바닥의 가까운 두 점에서 계산한다. 칼이 물감을 옮기면 다음 프레임의 법선과 반사 위치가 함께 바뀐다. Canvas에서도 안료 반사율을 직접 역변환해 밝은 채널의 양자화 오차를 줄였다.
+
+**발색 측정.** 프로덕션 앱을 Chromium에서 1440 × 960, DPR 1로 실행했다. 캔버스 라벨과 도구 영역을 제외하고 채널 최댓값과 최솟값의 차가 65를 넘는 픽셀을 유채색으로 집계했다. 레드 8 g 장면에서 이 중 입력 `#F20B21`과 세 채널 모두 8 이하로 차이 나는 비율은 WebGL 3.5% → 61.3%, Canvas 2D 47.4% → 61.3%였다. 밝은 반사와 얇은 가장자리에는 의도적으로 다른 색이 보인다. 이 비율은 브라우저 화면에서 선택 색을 얼마나 유지하는지 나타낸다. [기준 측정](evidence/lacquer/before/pixels.json) · [개선 후 측정](evidence/lacquer/after/pixels.json)
+
+**처리 시간.** 각 엔진에서 짧은 스트로크, 흐름 1틱, 표시 및 1픽셀 동기 읽기를 120회 측정했다. SwiftShader에서 중앙값/95백분위는 Canvas 2D 13.8/17.4 ms, WebGL 22.8/43.2 ms였다. 이전 액체 버전에서 Canvas 중앙값은 8.5 ms였다. 새 Canvas 경로는 대각선 기울기와 픽셀별 반사율 역변환을 계산한다.
+
+**재현.** 현재 체크아웃의 `node tests/lacquer-capture.mjs after http://127.0.0.1:3000`으로 운영 빌드를 촬영한다. 이전 커밋을 따로 빌드해 서빙하고 첫 인수를 `before`로 지정하면 대조군을 재현할 수 있다. 자동화는 투입 후 정착, 총중량 14 g, 각 장면의 흰 반사와 단색 면의 발색을 확인한다. 선택 색은 별도 파일이나 이미지 없이 현재 높이장과 흡수계수에서 계산된다. [캡처·픽셀 측정 코드](../tests/lacquer-capture.mjs) · [현재 처리 시간](evidence/lacquer/after/profile/benchmark.json)
+
 ## 액체 페인트 실험
 
 비교 기준은 아크릴 버전 `8bc82d3`과 액체 버전 `38432d4`다. 첨부 레퍼런스에서 바닥에 붙은 넓은 웅덩이, 굽은 가장자리에 맺히는 밝은 반사, 스파출라 끝에서 휘어지는 색 경계를 관찰했다. 아래 이미지는 모두 사용자가 조작하는 앱을 Chromium에서 촬영한 화면이다.
@@ -28,7 +49,7 @@
 
 단계별 이미지는 1440 × 960, DPR 1에서 정규화한 같은 좌표와 경로를 사용한다. 붉은색 `#D62F3B` 10 g을 한 번에 놓고 같은 위치에서 1.9초간 누른 뒤 청색 `#008FCB`를 옆에 2.9초간 붓는다. 각 획은 네 구간, 구간당 포인터 이동 12회다. 흘러가는 동안의 프레임과 안정 후 프레임을 구분한다. 색·중량·경로·캡처 기준은 두 버전에 동일하다. [캡처 코드](../tests/liquid-capture.mjs)
 
-현재 체크아웃에서 실행한다. `before`는 기준 커밋을 별도 디렉터리에 풀어 빌드한 서버, `after`는 현재 빌드를 가리킨다. 두 스크립트 모두 증거 폴더를 갱신한다.
+이전 액체 실험을 그대로 재현하려면 `38432d4`의 비교 스크립트에서 실행한다. `before`는 기준 커밋을 별도 디렉터리에 풀어 빌드한 서버, `after`는 현재 빌드를 가리킨다. 두 스크립트 모두 증거 폴더를 갱신한다.
 
 ```sh
 node tests/liquid-capture.mjs before http://127.0.0.1:4176

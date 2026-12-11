@@ -221,3 +221,40 @@ test.describe('blocked storage', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
   })
 })
+
+test('tube draws one continuous curved trail with 1.3 g over 1200 ms', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await start(page)
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await tool(page, 'dropper').click()
+  const canvas = page.locator('canvas')
+  const box = (await canvas.boundingBox())!
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)))
+  const move = (i: number) =>
+    page.mouse.move(
+      box.x + box.width * (0.15 + (i * 0.7) / 60),
+      box.y + box.height * (0.48 - 0.2 * Math.sin((i * Math.PI) / 30)),
+    )
+  await move(0)
+  await page.mouse.down()
+  for (let i = 1; i <= 60; i++) {
+    await move(i)
+    await page.clock.runFor(20)
+  }
+  await page.mouse.up()
+  await page.clock.runFor(1700)
+  await expect(page.locator('.weight')).toHaveText('1.3 g')
+  await tool(page, 'mix').click({ force: true })
+  await expect(canvas).toHaveAttribute('data-flow', 'settled')
+  if (process.env.PAINT_UI_CAPTURE)
+    await canvas.screenshot({ path: 'docs/evidence/interface/trail-after.png' })
+  await tool(page, 'pick').click({ force: true })
+  for (let i = 2; i < 60; i += 5) {
+    await move(i)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(page.locator('.sampled code')).toHaveText('#F20B21')
+  }
+})

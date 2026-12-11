@@ -94,22 +94,14 @@ function App({ lang, dark, chooseLanguage, toggleTheme }: ReturnType<typeof useP
     }, 2500)
     return () => clearTimeout(t)
   }, [notice])
-  const deposit = (x: number, y: number, g: number) => {
-    if (!hex) {
-      setNotice('invalid')
-      return false
-    }
-    field.deposit(x, y, hex, g)
+  const recordDose = (hex: string, g: number) => {
     setRecent((old) => (old[0] === hex ? old : [hex, ...old.filter((c) => c !== hex)].slice(0, 8)))
-    cue.current(x, y, hex)
     setParts((old) => {
       const p = old.find((v) => v.hex === hex)
       return p
         ? old.map((v) => (v === p ? { hex, grams: Math.round((v.grams + g) * 10) / 10 } : v))
         : [...old, { hex, grams: g }]
     })
-    draw.current()
-    return true
   }
   const reset = () => {
     field.clear()
@@ -184,7 +176,7 @@ function App({ lang, dark, chooseLanguage, toggleTheme }: ReturnType<typeof useP
               tool={tool}
               setTool={setTool}
               total={total}
-              onDrop={deposit}
+              onDose={recordDose}
               reset={reset}
               grams={validMass ? amount : null}
               color={hex}

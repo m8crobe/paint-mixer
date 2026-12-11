@@ -184,7 +184,7 @@ test('dragged dropper places measured drops along the traveled path', async ({ p
   await page.clock.runFor(1400)
   await expect(page.locator('.weight')).toHaveText('0.4 g')
   await button('Color picker').click()
-  for (const x of [0.2, 0.35, 0.5, 0.65]) {
+  for (const x of [0.2, 0.275, 0.35, 0.425, 0.5, 0.575, 0.65]) {
     await page.mouse.click(r.x + r.width * x, y)
     await expect(page.locator('.sampled code')).toHaveText('#F20B21')
   }

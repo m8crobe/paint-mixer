@@ -1,5 +1,6 @@
 import { useMessages } from './preferences'
 import { nearest } from './color'
+import { TubeStroke } from './tube'
 import { ToolIcon } from './ToolIcon'
 import {
   useState,
@@ -59,7 +60,7 @@ type Props = {
   setTool: (t: Tool) => void
   draw: RefObject<() => void>
   onFallback: () => void
-  onDrop: (x: number, y: number, g: number) => boolean
+  onDose: (hex: string, g: number) => void
   grams: number | null
   color: string | null
   onPick: (color: string | null) => void
@@ -74,7 +75,7 @@ export function Surface({
   onFallback,
   tool,
   setTool,
-  onDrop,
+  onDose,
   reset,
   total,
   grams,
@@ -88,13 +89,12 @@ export function Surface({
   const { t } = useMessages()
   const cursor = useRef<HTMLSpanElement>(null)
   const active = useRef<{
-      doses: number
+      stream: TubeStroke | null
+      ink: string | null
       id: number
       x: number
       y: number
       mode: Tool
-      next: number
-      time: number
       clockStart: number
       eventStart: number
     } | null>(null),
@@ -125,6 +125,7 @@ export function Surface({
   const end = () => {
     if (timer.current !== null) clearInterval(timer.current)
     timer.current = null
+    active.current?.stream?.finish()
     if (active.current?.mode === 'dropper')
       setTip((old) => (old?.kind === 'dropper' ? { ...old, released: true } : old))
     active.current = null
@@ -193,14 +194,13 @@ export function Surface({
   }
   const pulse = (time: number, x: number, y: number) => {
     const p = active.current
-    if (!p || p.mode !== 'dropper') return
-    // Schedule by elapsed time; a late timer accounts for every due 0.1 g dose.
-    while (p.next <= time) {
-      const t = time > p.time ? Math.max(0, Math.min(1, (p.next - p.time) / (time - p.time))) : 1
-      if (onDrop(p.x + (x - p.x) * t, p.y + (y - p.y) * t, 0.1)) p.doses++
-      p.next += 100
+    if (!p?.stream || !p.ink) return
+    const added = p.stream.update(time - p.eventStart, x, y)
+    if (added) {
+      onDose(p.ink, added / 10)
+      cue.current(x, y, p.ink)
     }
-    const doses = p.doses
+    const doses = p.stream.doses
     if (doses)
       setTip((old) =>
         old?.kind === 'dropper' &&
@@ -230,12 +230,17 @@ export function Surface({
       setTip(hex ? { ...p, kind: 'pick', hex, id: ++sequence.current } : null)
       return
     }
-    if (tool === 'paint') {
-      if (grams !== null) onDrop(p.x, p.y, grams)
+    if (tool !== 'mix' && !color) {
+      setTip(null)
       return
     }
-    if (tool === 'dropper' && !color) {
-      setTip(null)
+    if (tool === 'paint') {
+      if (grams !== null && color) {
+        field.deposit(p.x, p.y, color, grams)
+        onDose(color, grams)
+        cue.current(p.x, p.y, color)
+        draw.current()
+      }
       return
     }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -243,9 +248,14 @@ export function Surface({
       id: e.pointerId,
       ...p,
       mode: tool,
-      doses: 0,
-      next: e.timeStamp,
-      time: e.timeStamp,
+      ink: color,
+      stream:
+        tool === 'dropper' && color
+          ? new TubeStroke({ ...p }, (x, y, grams) => {
+              field.deposit(x, y, color, grams)
+              draw.current()
+            })
+          : null,
       clockStart: performance.now(),
       eventStart: e.timeStamp,
     }
@@ -267,7 +277,7 @@ export function Surface({
       field.stroke(p.x, p.y, p.x - prev.x, p.y - prev.y, engine === 'webgl')
       draw.current()
     } else pulse(e.timeStamp, p.x, p.y)
-    Object.assign(prev, p, { time: e.timeStamp })
+    Object.assign(prev, p)
   }
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (active.current?.id !== e.pointerId) return

@@ -26,7 +26,7 @@
 
 ## 색 이름과 라이선스
 
-프로젝트에서 직접 구성한 한·영 39개 색 표본을 사용한다. 입력 sRGB를 선형화한 뒤 Oklab으로 변환하고 유클리드 거리가 가장 작은 표본을 선택한다. 동률이면 표에 먼저 있는 색을 반환한다. 화면상의 명칭은 이 작은 표 안에서 가장 가까운 이름이다. 현재 샘플을 전부 균일하게 섞은 예상 색은 Navy / 남색으로 표시된다. Oklab 변환의 원문은 공개 도메인 및 MIT 이용 조건을 제시한다. [Oklab 원문](https://bottosson.github.io/posts/oklab/) · [색 데이터와 구현](../src/color.ts)
+프로젝트에서 직접 구성한 한·영 39개 색 표본을 사용한다. 입력 sRGB를 선형화한 뒤 Oklab으로 변환하고 유클리드 거리가 가장 작은 표본을 선택한다. 동률이면 표에 먼저 있는 색을 반환한다. 화면상의 명칭은 이 작은 표 안에서 가장 가까운 이름이다. 현재 샘플의 예상 색상명은 Navy다. v1.1.0 후보에서는 한국어로 남색, 일본어로 ネイビー를 함께 표시한다. 일본어 이름은 [로컬 리소스](../src/messages.ts)에서 조회하므로 표본의 수와 거리 계산은 그대로다. Oklab 변환의 원문은 공개 도메인 및 MIT 이용 조건을 제시한다. [Oklab 원문](https://bottosson.github.io/posts/oklab/) · [색 데이터와 구현](../src/color.ts)
 
 외부 색 이름 DB와 혼합 라이브러리를 번들에 넣지 않았다. React, React DOM, scheduler는 MIT, Lucide는 ISC와 Feather 유래 부분 MIT, DM Sans와 IBM Plex Mono는 SIL OFL 1.1이다. 배포 파일에 런타임, 서체와 Oklab의 고지를 동봉한다. TypeScript와 Playwright는 Apache-2.0, Vite는 MIT 개발 도구다. [배포용 고지](../public/third-party-notices.txt)
 

@@ -1,5 +1,11 @@
 # Paint Mixer 운영과 인수인계
 
+## 다음 버전 검토
+
+운영 기준은 [v1.0.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.0.0)입니다. `feature/localized-studio`의 `829a936`에서 [도구와 다국어 UI](docs/interface.md)를 구현했습니다. 후보 버전은 v1.1.0으로 정리했으며 패키지 버전과 운영 태그는 유지했습니다. 검토와 승인을 거쳐 릴리즈 절차를 진행합니다.
+
+도구 전환 중에는 정량 투입값을 상위 컴포넌트에 유지합니다. 언어와 테마 변경으로 캔버스를 다시 만들지 않도록 주의합니다. 다음 검증 대상은 실제 iOS와 Android 기기의 터치, 글꼴, 코드 복사입니다.
+
 ## 로컬 검증
 
 Node.js 22와 Chromium을 사용합니다. 기본 개발·오프라인 빌드는 루트 경로에서 동작하고 Pages 빌드는 `/paint-mixer/`를 사용합니다.
@@ -13,7 +19,7 @@ npx playwright install chromium
 PAINT_TEST_PAGES=1 npm run test:e2e
 ```
 
-테스트는 프로젝트 경로에서 첫 화면을 열고 새로고침, 마우스·터치 투입, 혼합, 채취, 복사, WebGL 폴백을 확인합니다. 시스템 Chromium을 사용할 때는 `PAINT_CHROMIUM`에 실행 파일을 지정합니다. README의 실행 화면은 `PAINT_CAPTURE=1 npm run test:e2e`로 갱신하며, 별도 성능 실험은 `npm run compare`로 재현합니다.
+테스트는 프로젝트 경로에서 첫 화면을 열고 새로고침, 마우스·터치 투입, 혼합, 채취, 복사, WebGL 폴백을 확인합니다. 시스템 Chromium을 사용할 때는 `PAINT_CHROMIUM`에 실행 파일을 지정합니다. 후보 버전의 화면은 Pages 빌드 후 `PAINT_TEST_PAGES=1 PAINT_UI_CAPTURE=1 npm run test:e2e -- interface.spec.ts`로 갱신하며, 별도 성능 실험은 `npm run compare`로 재현합니다.
 
 오프라인 HTML ZIP을 만들려면 기본 `npm run build` 후 `python3 scripts/offline.py paint-mixer-offline.zip`을 실행합니다. ZIP에 HTML과 제3자 라이선스 고지가 들어 있습니다.
 

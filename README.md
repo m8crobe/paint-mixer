@@ -6,6 +6,8 @@ Paint Mixer는 물감을 놓고 섞어 나만의 색을 만드는 브라우저 �
 
 ![레드, 스카이 블루, 바이올렛이 놓인 Paint Mixer 작업실](docs/evidence/color-studio/webgl-workspace.png)
 
+[초기 샘플 이미지 변화 이력](docs/graphics-comparison.md#초기-샘플의-변화)
+
 ## 주요 기능
 
 - **Dropper**로 한 방울에 0.1 g을 놓거나, **Paint**로 0.1–100.0 g을 원하는 위치에 놓을 수 있습니다.

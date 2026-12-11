@@ -13,6 +13,19 @@
 
 26 g 초기 샘플에서 세 채널이 모두 244 이상인 반사 픽셀은 WebGL에서 1,529개, Canvas에서 1,542개였습니다. 레드 10 g 위에 블루 2 g을 놓은 뒤에도 파란 면이 유지됐고, 첫 획이 지나간 위치부터 두 안료가 섞였습니다. [WebGL 픽셀 측정](evidence/color-studio/webgl-pixels.json) · [Canvas 픽셀 측정](evidence/color-studio/canvas-pixels.json) · [조작 단계](evidence/color-studio/interaction.jpg)
 
+## 초기 샘플의 변화
+
+각 단계의 앱에서 직접 촬영한 초기 장면입니다. 안료의 배치, 재질과 화면 구성도 버전별로 볼 수 있습니다.
+
+![초기 Canvas부터 v1.0.0까지 초기 샘플 여섯 단계](evidence/sample-history.jpg)
+
+- [초기 Canvas 원본](evidence/prototype-2d.png)
+- [아크릴 재질 원본](evidence/acrylic/after/webgl-initial.png)
+- [액체 흐름 원본](evidence/liquid/after/webgl-initial.png)
+- [매니큐어 광택 원본](evidence/lacquer/after/webgl-sample.png)
+- [불투명 물감의 습윤 반사 원본](evidence/wet-paint/after/webgl-sample.png)
+- [v1.0.0 라이트 작업실 원본](evidence/color-studio/webgl-workspace.png)
+
 ## 초기 프로토타입과 재질 실험
 
 | 단계 | 확인한 변화 | 기록 |

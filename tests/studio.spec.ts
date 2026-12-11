@@ -16,7 +16,7 @@ async function drag(page: Page) {
   await page.mouse.move(rect.x + rect.width * 0.6, rect.y + rect.height * 0.38, { steps: 12 })
   await page.mouse.up()
 }
-test('engine switch, pointer mixing, full canvas and ratio preservation', async ({ page }) => {
+test('engine switch, pointer mixing, normal canvas and ratio preservation', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('./')
@@ -29,10 +29,8 @@ test('engine switch, pointer mixing, full canvas and ratio preservation', async 
     expect((await c.screenshot()).equals(before)).toBe(false)
     await expect(page.locator('.weight')).toContainText('26.0 g')
   }
-  await page.getByLabel('Expand canvas').click()
-  await expect(page.locator('.surface')).toHaveClass(/expanded/)
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.surface')).not.toHaveClass(/expanded/)
+  await expect(page.getByLabel('Expand canvas')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Dispense paint' })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 test('custom hex, picker, saved colors, exact grams and all copy formats', async ({
@@ -44,7 +42,7 @@ test('custom hex, picker, saved colors, exact grams and all copy formats', async
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   const code = page.locator('#hex')
   await code.fill('invalid')
-  await expect(page.getByRole('button', { name: 'Dispense paint' })).toBeDisabled()
+  await expect(code).toHaveAttribute('aria-invalid', 'true')
   await code.fill('#123456')
   await page.getByLabel('Save custom pigment').click()
   await page.getByLabel('Color picker', { exact: true }).fill('#aaccbb')
@@ -53,10 +51,12 @@ test('custom hex, picker, saved colors, exact grams and all copy formats', async
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await page.getByLabel('Saved #123456').click()
   await expect(code).toHaveValue('#123456')
+  await page.getByRole('button', { name: 'Paint', exact: true }).click()
   await page.getByLabel('Amount', { exact: true }).fill('0')
-  await expect(page.getByRole('button', { name: 'Dispense paint' })).toBeDisabled()
+  await expect(page.locator('#mass')).toHaveAttribute('aria-invalid', 'true')
+  await page.locator('canvas').click()
+  await expect(page.locator('.weight')).toHaveText('0.0 g')
   await page.getByLabel('Amount', { exact: true }).fill('7.5')
-  await page.getByRole('button', { name: 'Dispense paint' }).click()
   await page.locator('canvas').click()
   await expect(page.locator('.recipe li')).toContainText('100.0%')
   await expect(page.locator('.weight')).toContainText('7.5 g')
@@ -133,8 +133,8 @@ test('unavailable WebGL initializes a usable Canvas 2D surface', async ({ page }
   await enginePanel(page)
   await expect(page.getByRole('button', { name: 'WebGL', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Dispense paint' }).click()
-  await drag(page)
+  await page.getByRole('button', { name: 'Paint', exact: true }).click()
+  await page.locator('canvas').click()
   await expect(page.locator('.recipe-head')).toContainText('31.0 g')
 })
 test.describe('touch', () => {
@@ -148,6 +148,7 @@ test.describe('touch', () => {
     await page.goto('./')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const surfaceWidth = (await page.locator('.surface').boundingBox())!.width
+    await page.getByRole('button', { name: 'Paint', exact: true }).click()
     for (const panel of ['.library', '.dispenser']) {
       expect(
         Math.abs((await page.locator(panel).boundingBox())!.width - surfaceWidth),
@@ -218,10 +219,10 @@ test('invalid saved swatches and denied clipboard leave paint controls usable', 
   await page.getByLabel('Copy color code').click()
   await expect(page.getByRole('status')).toContainText('select the code')
   await page.locator('.presets summary').click()
-  await page.getByRole('button', { name: 'Ultramarine · 울트라마린', exact: true }).click()
-  await expect(page.locator('.selected-color')).toContainText('울트라마린')
+  await page.getByRole('button', { name: 'Ultramarine', exact: true }).click()
+  await expect(page.locator('.selected-color')).toContainText('Ultramarine')
+  await page.getByRole('button', { name: 'Paint', exact: true }).click()
   await page.getByLabel('Increase amount').click()
-  await page.getByRole('button', { name: 'Dispense paint' }).click()
   await page.locator('canvas').click()
   await expect(page.locator('.recipe-head')).toContainText('32.0 g')
 })

@@ -1,6 +1,8 @@
+import { useMessages, Locale, usePreferences } from './preferences'
+import { languages, type Language, type Message } from './messages'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CircleHelp, FlaskConical, Palette, ScanEye } from 'lucide-react'
+import { CircleHelp, FlaskConical, Palette, Pipette, Sun, Moon, Languages } from 'lucide-react'
 import { Field } from './graphics/field'
 import { sample, nearest, rgb, type Portion } from './color'
 import { MixAnalysis } from './MixAnalysis'
@@ -21,7 +23,16 @@ function Logo() {
     </span>
   )
 }
-function App() {
+function Studio() {
+  const preferences = usePreferences()
+  return (
+    <Locale.Provider value={preferences.lang}>
+      <App {...preferences} />
+    </Locale.Provider>
+  )
+}
+function App({ lang, dark, chooseLanguage, toggleTheme }: ReturnType<typeof usePreferences>) {
+  const { t, labelFor } = useMessages()
   const [field] = useState(() => {
       const f = new Field()
       f.seed()
@@ -52,12 +63,12 @@ function App() {
     [engine, setEngine] = useState<Engine>('webgl'),
     [hasGL, setHasGL] = useState(true)
   const [dialog, setDialog] = useState<'lab' | 'guide' | null>(null),
-    [notice, setNotice] = useState('')
+    [notice, setNotice] = useState<Message | ''>('')
 
   const fallback = useCallback(() => {
     setEngine('canvas')
     setHasGL(false)
-    setNotice('Compatibility rendering enabled')
+    setNotice('fallback')
   }, [])
   const total = parts.reduce((sum, p) => sum + p.grams, 0)
   useEffect(() => {
@@ -85,8 +96,8 @@ function App() {
   }, [notice])
   const deposit = (x: number, y: number, g: number) => {
     if (!hex) {
-      setNotice('Enter a valid HEX code to pour')
-      return
+      setNotice('invalid')
+      return false
     }
     field.deposit(x, y, hex, g)
     setRecent((old) => (old[0] === hex ? old : [hex, ...old.filter((c) => c !== hex)].slice(0, 8)))
@@ -98,13 +109,14 @@ function App() {
         : [...old, { hex, grams: g }]
     })
     draw.current()
+    return true
   }
   const reset = () => {
     field.clear()
     setPicked(null)
     setParts([])
     draw.current()
-    setNotice('Palette cleared')
+    setNotice('cleared')
   }
   const restore = () => {
     field.seed()
@@ -121,13 +133,35 @@ function App() {
             Pigment Lab
           </div>
           <nav>
-            <button onClick={() => setDialog('lab')}>
+            <button title={t('lab')} aria-label={t('lab')} onClick={() => setDialog('lab')}>
               <FlaskConical />
-              Render lab
+              <span>{t('lab')}</span>
             </button>
-            <button aria-label="Studio guide" onClick={() => setDialog('guide')}>
+            <button title={t('guide')} aria-label={t('guide')} onClick={() => setDialog('guide')}>
               <CircleHelp />
-              Studio guide
+              <span>{t('guide')}</span>
+            </button>
+            <label className="language">
+              <Languages />
+              <select
+                value={lang}
+                aria-label={t('language')}
+                onChange={(e) => chooseLanguage(e.target.value as Language)}
+              >
+                {Object.entries(languages).map(([code, name]) => (
+                  <option key={code} value={code} lang={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="theme"
+              title={t(dark ? 'light' : 'dark')}
+              aria-label={t(dark ? 'light' : 'dark')}
+              onClick={toggleTheme}
+            >
+              {dark ? <Sun /> : <Moon />}
             </button>
           </nav>
         </div>
@@ -137,7 +171,7 @@ function App() {
           <h1>
             Paint Mixer<span>.</span>
           </h1>
-          <p>Pick a color, place a drop, and mix your own shade.</p>
+          <p>{t('intro')}</p>
         </div>
         <div className="bench">
           <div className="workbench">
@@ -156,49 +190,38 @@ function App() {
               color={hex}
               onPick={(color) => {
                 setPicked(color)
-                if (!color) setNotice('No paint at this point')
+                setNotice(color ? '' : 'noPaint')
               }}
             />
-            <Dispenser
-              mass={mass}
-              setMass={setMass}
-              valid={validMass && !!hex}
-              onArm={() => {
-                setTool('paint')
-                document.querySelector('.plate')?.scrollIntoView({ block: 'nearest' })
-                setNotice('Click the palette to place ' + amount.toFixed(1) + ' g')
-              }}
-            />
-            {tool === 'pick' || picked ? (
+            {tool === 'paint' && <Dispenser mass={mass} setMass={setMass} valid={validMass} />}
+            {tool === 'pick' ? (
               <section className="panel sampled">
                 <h2>
-                  <ScanEye />
-                  Sampled pigment
+                  <Pipette />
+                  {t('sampled')}
                 </h2>
                 {picked ? (
                   <>
                     <span className="sample-chip" style={{ background: picked }} />
                     <div>
-                      <strong>
-                        {nearest(picked).en} · {nearest(picked).ko}
-                      </strong>
+                      <strong>{labelFor(nearest(picked)).full}</strong>
                       <small>
                         {picked} · rgb({rgb(picked).join(', ')})
                       </small>
                     </div>
-                    <ColorReadout label="sampled color" hex={picked} notify={setNotice} />
+                    <ColorReadout label="sampled" hex={picked} notify={setNotice} />
                     <button
                       className="quiet"
                       onClick={() => {
                         change(selection(picked))
-                        setNotice('Sample selected')
+                        setNotice('used')
                       }}
                     >
-                      Use color
+                      {t('use')}
                     </button>
                   </>
                 ) : (
-                  <small>Click paint to read its surface color.</small>
+                  <small>{t('sampleHint')}</small>
                 )}
               </section>
             ) : null}
@@ -208,12 +231,12 @@ function App() {
         </div>
         <footer>
           <Palette />
-          Digital pigment approximation
+          {t('foot')}
         </footer>
       </main>
       {notice && (
         <div role="status" className="toast">
-          {notice}
+          {t(notice)}
         </div>
       )}
       {dialog && (
@@ -230,4 +253,4 @@ function App() {
     </>
   )
 }
-createRoot(document.querySelector('#root')!).render(<App />)
+createRoot(document.querySelector('#root')!).render(<Studio />)

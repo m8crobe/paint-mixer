@@ -1,3 +1,5 @@
+import { useMessages } from './preferences'
+import type { Message } from './messages'
 import { useState } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { rgb } from './color'
@@ -7,9 +9,10 @@ export function ColorReadout({
   notify,
 }: {
   hex: string
-  label: string
-  notify: (s: string) => void
+  label: 'selected' | 'sampled'
+  notify: (s: Message) => void
 }) {
+  const { t } = useMessages()
   const [format, setFormat] = useState('HEX'),
     [copied, setCopied] = useState('')
   const code = format === 'HEX' ? hex : 'rgb(' + rgb(hex).join(', ') + ')'
@@ -17,15 +20,15 @@ export function ColorReadout({
     try {
       await navigator.clipboard.writeText(code)
       setCopied(code)
-      notify('Color code copied')
+      notify('copied')
     } catch {
-      notify('Copy unavailable · select the code to copy manually')
+      notify('copyError')
     }
   }
   return (
     <div className="readout">
       <select
-        aria-label={label + ' format'}
+        aria-label={t(label === 'selected' ? 'selectedFormat' : 'sampledFormat')}
         value={format}
         onChange={(e) => setFormat(e.target.value)}
       >
@@ -33,7 +36,11 @@ export function ColorReadout({
         <option>RGB</option>
       </select>
       <code>{code}</code>
-      <button className="icon-button" aria-label={'Copy ' + label} onClick={copy}>
+      <button
+        className="icon-button"
+        aria-label={t(label === 'selected' ? 'copySelected' : 'copySampled')}
+        onClick={copy}
+      >
         {copied === code ? <Check /> : <Copy />}
       </button>
     </div>

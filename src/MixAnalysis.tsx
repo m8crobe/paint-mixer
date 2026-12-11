@@ -1,3 +1,5 @@
+import { useMessages } from './preferences'
+import type { Message } from './messages'
 import { useState, useEffect } from 'react'
 import { Check, ChevronDown, Copy, Scale, SwatchBook } from 'lucide-react'
 import { mix, nearest, rgb, hsl, type Portion } from './color'
@@ -8,8 +10,9 @@ export function MixAnalysis({
 }: {
   parts: Portion[]
   total: number
-  setNotice: (s: string) => void
+  setNotice: (s: Message) => void
 }) {
+  const { t, labelFor } = useMessages()
   const [copied, setCopied] = useState(false)
   const [format, setFormat] = useState<'HEX' | 'RGB' | 'HSL'>('HEX')
   const result = mix(parts)
@@ -35,8 +38,9 @@ export function MixAnalysis({
     try {
       await navigator.clipboard.writeText(codes[format])
       setCopied(true)
+      setNotice('copied')
     } catch {
-      setNotice('Copy unavailable · select the code to copy manually')
+      setNotice('copyError')
     }
   }
   return (
@@ -44,22 +48,23 @@ export function MixAnalysis({
       <div className="panel-head">
         <h2>
           <SwatchBook />
-          Mix recipe
+          {t('recipe')}
         </h2>
       </div>
       <div className="result-grid">
         <div className="result-swatch" style={{ background: result ?? 'transparent' }}>
-          <span>{result ?? 'EMPTY'}</span>
+          <span>{result ?? t('empty')}</span>
         </div>
         <div className="result-data">
-          <div className="mini-label">PREDICTED MIX</div>
+          <div className="mini-label">{t('predicted')}</div>
           <h3>
-            {resultName?.en ?? 'Empty palette'} <small>{resultName?.ko}</small>
+            {resultName?.en ?? t('emptyPalette')}{' '}
+            {resultName && <small>{labelFor(resultName).local}</small>}
           </h3>
           <div className="code-row">
             <span className="format">
               <select
-                aria-label="Color code format"
+                aria-label={t('format')}
                 value={format}
                 onChange={(e) => setFormat(e.target.value as typeof format)}
               >
@@ -72,7 +77,7 @@ export function MixAnalysis({
             <code>{codes[format]}</code>
             <button
               className="icon-button"
-              aria-label="Copy color code"
+              aria-label={t('copy')}
               onClick={copy}
               disabled={!result}
             >
@@ -82,7 +87,7 @@ export function MixAnalysis({
         </div>
         <div className="recipe">
           <div className="recipe-head">
-            <span className="mini-label">PIGMENT RATIO</span>
+            <span className="mini-label">{t('ratio')}</span>
             <span>
               <Scale size={13} />
               {total.toFixed(1)} g
@@ -97,13 +102,13 @@ export function MixAnalysis({
             {parts.map((p) => (
               <li key={p.hex}>
                 <i style={{ background: p.hex }} />
-                <span>{nearest(p.hex).en}</span>
+                <span title={labelFor(nearest(p.hex)).full}>{nearest(p.hex).en}</span>
                 <b>{p.grams.toFixed(1)} g</b>
                 <em>{((100 * p.grams) / total).toFixed(1)}%</em>
               </li>
             ))}
           </ul>
-          {!total && <small>Add a pigment to start a recipe.</small>}
+          {!total && <small>{t('start')}</small>}
         </div>
       </div>
     </section>

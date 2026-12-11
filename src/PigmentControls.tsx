@@ -1,5 +1,7 @@
+import { useMessages } from './preferences'
+import type { Message } from './messages'
 import { useState, type PointerEvent } from 'react'
-import { Check, Plus, Minus, Droplet, SlidersHorizontal, Pipette, ChevronDown } from 'lucide-react'
+import { Check, Plus, Minus, SlidersHorizontal, Pipette, ChevronDown } from 'lucide-react'
 import { nearest, pigments, hexOf, type RGB } from './color'
 import { selection, fromHSV, parseColorCode, loadSwatches } from './selection'
 import { ColorReadout } from './ColorReadout'
@@ -7,9 +9,10 @@ type Props = {
   chosen: ReturnType<typeof selection>
   change: (s: ReturnType<typeof selection>) => void
   recent: string[]
-  notify: (s: string) => void
+  notify: (s: Message) => void
 }
 export function PigmentControls({ chosen, change, recent, notify }: Props) {
+  const { t, labelFor } = useMessages()
   const [saved, setSaved] = useState(() => loadSwatches('paint-mixer:swatches'))
   const { hex, hue, sat, value } = chosen,
     name = nearest(hex)
@@ -24,16 +27,16 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
   }
   const save = () => {
     if (saved.includes(hex)) {
-      notify('Already in your palette')
+      notify('already')
       return
     }
     const next = [...saved, hex]
     setSaved(next)
     try {
       localStorage.setItem('paint-mixer:swatches', JSON.stringify(next))
-      notify('Pigment saved')
+      notify('saved')
     } catch {
-      notify('Saved for this session')
+      notify('session')
     }
   }
   return (
@@ -41,7 +44,7 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
       <div className="panel-head">
         <h2>
           <Pipette />
-          Color palette
+          {t('colors')}
         </h2>
       </div>
       <div className="color-body">
@@ -50,7 +53,7 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
             className="wheel"
             role="slider"
             tabIndex={0}
-            aria-label="Hue"
+            aria-label={t('hue')}
             aria-valuemin={0}
             aria-valuemax={359}
             aria-valuenow={Math.round(hue) % 360}
@@ -81,27 +84,27 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
           <div className="wheel-sliders">
             {(
               [
-                ['Saturation', sat],
-                ['Brightness', value],
+                ['sat', sat],
+                ['bright', value],
               ] as const
             ).map(([label, v]) => (
               <label key={label}>
-                {label}
+                {t(label)}
                 <span className="slider-value">{Math.round(v * 100)}%</span>
                 <input
                   type="range"
                   min="0"
                   max="100"
                   value={Math.round(v * 100)}
-                  aria-label={label}
+                  aria-label={t(label)}
                   onChange={(e) =>
-                    label === 'Saturation'
+                    label === 'sat'
                       ? hsv(hue, +e.target.value / 100, value)
                       : hsv(hue, sat, +e.target.value / 100)
                   }
                   style={{
                     background:
-                      label === 'Saturation'
+                      label === 'sat'
                         ? 'linear-gradient(90deg,#fff,' + fromHSV(hue, 1, value) + ')'
                         : 'linear-gradient(90deg,#15151a,' + fromHSV(hue, sat, 1) + ')',
                   }}
@@ -114,25 +117,25 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
           <span className="swatch-large" style={{ background: hex }} />
           <div>
             <h3>{name.en}</h3>
-            <small>{name.ko}</small>
+            <small>{labelFor(name).local}</small>
           </div>
           <button
-            aria-label="Save custom pigment"
+            aria-label={t('saveColor')}
             disabled={!chosen.valid}
             className="save"
             onClick={save}
           >
-            <Plus /> Save
+            <Plus /> {t('save')}
           </button>
         </div>
-        <ColorReadout label="selected color" hex={hex} notify={notify} />
+        <ColorReadout label="selected" hex={hex} notify={notify} />
         <label className="field-label" htmlFor="hex">
-          Custom color
+          {t('custom')}
         </label>
         <div className="hex-field">
           <input
             type="color"
-            aria-label="Color picker"
+            aria-label={t('pick')}
             value={hex}
             onChange={(e) => choose(e.target.value.toUpperCase())}
           />
@@ -155,7 +158,7 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
             <label key={i}>
               {'RGB'[i]}
               <input
-                aria-label={'RGB'[i] + ' channel'}
+                aria-label={t('channel', 'RGB'[i])}
                 inputMode="numeric"
                 value={v}
                 onChange={(e) => {
@@ -169,9 +172,9 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
             </label>
           ))}
         </div>
-        {!chosen.valid && <small className="error">Use #RRGGBB or rgb(0–255, 0–255, 0–255).</small>}
+        {!chosen.valid && <small className="error">{t('colorError')}</small>}
         <div className="slot-group">
-          <h3>Recently used</h3>
+          <h3>{t('recent')}</h3>
           {recent.length ? (
             <div className="swatches">
               {recent.map((c) => (
@@ -179,24 +182,24 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
                   key={c}
                   style={{ background: c }}
                   title={c}
-                  aria-label={'Recent ' + c}
+                  aria-label={t('recentColor', c)}
                   onClick={() => choose(c)}
                 />
               ))}
             </div>
           ) : (
-            <small>Placed colors appear here.</small>
+            <small>{t('emptyRecent')}</small>
           )}
         </div>
         {saved.length > 0 && (
           <div className="slot-group">
-            <h3>My colors</h3>
+            <h3>{t('mine')}</h3>
             <div className="swatches">
               {saved.map((c) => (
                 <button
                   key={c}
                   style={{ background: c }}
-                  aria-label={'Saved ' + c}
+                  aria-label={t('savedColor', c)}
                   title={c}
                   onClick={() => choose(c)}
                 />
@@ -206,14 +209,14 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
         )}
         <details className="presets">
           <summary>
-            Studio swatches <ChevronDown />
+            {t('presets')} <ChevronDown />
           </summary>
           <div className="swatches">
             {pigments.map(([c, en, ko]) => (
               <button
                 key={c}
-                aria-label={en + ' · ' + ko}
-                title={en + ' · ' + ko}
+                aria-label={labelFor({ en, ko }).full}
+                title={labelFor({ en, ko }).full}
                 style={{ background: c }}
                 onClick={() => choose(c)}
               >
@@ -230,13 +233,12 @@ export function Dispenser({
   mass,
   setMass,
   valid,
-  onArm,
 }: {
   mass: string
   setMass: (s: string) => void
   valid: boolean
-  onArm: () => void
 }) {
+  const { t } = useMessages()
   const step = (n: number) =>
     setMass(Math.max(0.1, Math.min(100, (Number(mass) || 0) + n)).toFixed(1))
   return (
@@ -244,18 +246,19 @@ export function Dispenser({
       <div className="dose-title">
         <SlidersHorizontal />
         <div>
-          <h2>Paint dispenser</h2>
-          <small>Set a dose, then place it on the palette.</small>
+          <h2>{t('dispenser')}</h2>
+          <small className={valid ? '' : 'error'}>{t(valid ? 'setDose' : 'massError')}</small>
         </div>
       </div>
       <div className="dose-input">
-        <label htmlFor="mass">Amount</label>
+        <label htmlFor="mass">{t('amount')}</label>
         <div className="stepper">
-          <button aria-label="Decrease amount" onClick={() => step(-1)}>
+          <button aria-label={t('less')} onClick={() => step(-1)}>
             <Minus />
           </button>
           <input
             id="mass"
+            aria-invalid={!valid}
             type="number"
             min=".1"
             max="100"
@@ -264,15 +267,11 @@ export function Dispenser({
             onChange={(e) => setMass(e.target.value)}
           />
           <span>g</span>
-          <button aria-label="Increase amount" onClick={() => step(1)}>
+          <button aria-label={t('more')} onClick={() => step(1)}>
             <Plus />
           </button>
         </div>
       </div>
-      <button className="primary" disabled={!valid} onClick={onArm}>
-        <Droplet />
-        Dispense paint
-      </button>
     </section>
   )
 }

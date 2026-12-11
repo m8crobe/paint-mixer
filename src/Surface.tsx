@@ -1,22 +1,56 @@
-import { useEffect, useRef, type RefObject, type PointerEvent as ReactPointerEvent } from 'react'
+import { useMessages } from './preferences'
+import { nearest } from './color'
+import { ToolIcon } from './ToolIcon'
 import {
-  Droplets,
-  Pipette,
-  Paintbrush,
-  Palette,
-  Blend,
-  ScanEye,
-  RotateCcw,
-  Maximize,
-  Minimize,
-} from 'lucide-react'
+  useState,
+  useEffect,
+  useRef,
+  type RefObject,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import { Palette, Blend, RotateCcw } from 'lucide-react'
 import { Field, W, H } from './graphics/field'
 import { canvasRenderer } from './graphics/canvas'
 import { webglRenderer } from './graphics/webgl'
-import { useState } from 'react'
 export type Engine = 'canvas' | 'webgl'
 export type Tool = 'mix' | 'dropper' | 'paint' | 'pick'
 export type DropCue = (x: number, y: number, hex: string) => void
+type Tip = { x: number; y: number } & (
+  { kind: 'dropper'; doses: number; released: boolean } | { kind: 'pick'; hex: string; id: number }
+)
+function PaletteTip({ tip, clear }: { tip: Tip; clear: () => void }) {
+  const { labelFor } = useMessages()
+  const sampled = tip.kind === 'pick' ? nearest(tip.hex) : null
+  const local = sampled && labelFor(sampled).local
+  const above = tip.y > H / 2
+  const left = tip.x > W / 2
+  return (
+    <div
+      role="tooltip"
+      className={
+        'palette-tip ' +
+        (tip.kind === 'pick' ? 'sample-tip' : tip.released ? 'dose-tip released' : 'dose-tip')
+      }
+      style={{
+        [left ? 'right' : 'left']: 100 * (left ? 1 - tip.x / W : tip.x / W) + '%',
+        [above ? 'bottom' : 'top']: 100 * (above ? 1 - tip.y / H : tip.y / H) + '%',
+      }}
+      onAnimationEnd={clear}
+    >
+      {tip.kind === 'dropper' ? (
+        (tip.doses / 10).toFixed(1) + ' g'
+      ) : (
+        <>
+          <i style={{ background: tip.hex }} />
+          <span>
+            {sampled?.en}
+            {local && <span className="tip-local"> · {local}</span>}
+          </span>
+        </>
+      )}
+    </div>
+  )
+}
 type Props = {
   cue: RefObject<DropCue>
   field: Field
@@ -25,7 +59,7 @@ type Props = {
   setTool: (t: Tool) => void
   draw: RefObject<() => void>
   onFallback: () => void
-  onDrop: (x: number, y: number, g: number) => void
+  onDrop: (x: number, y: number, g: number) => boolean
   grams: number | null
   color: string | null
   onPick: (color: string | null) => void
@@ -49,9 +83,12 @@ export function Surface({
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
     bead = useRef<HTMLElement>(null),
-    [expanded, setExpanded] = useState(false)
+    [tip, setTip] = useState<Tip | null>(null)
+  const sequence = useRef(0)
+  const { t } = useMessages()
   const cursor = useRef<HTMLSpanElement>(null)
   const active = useRef<{
+      doses: number
       id: number
       x: number
       y: number
@@ -88,8 +125,9 @@ export function Surface({
   const end = () => {
     if (timer.current !== null) clearInterval(timer.current)
     timer.current = null
+    if (active.current?.mode === 'dropper')
+      setTip((old) => (old?.kind === 'dropper' ? { ...old, released: true } : old))
     active.current = null
-    if (bead.current) delete bead.current.dataset.pouring
   }
   useEffect(() => {
     const c = canvas.current!
@@ -142,15 +180,10 @@ export function Surface({
       throw error
     }
   }, [field, engine, draw, onFallback])
-  useEffect(() => end, [tool])
   useEffect(() => {
-    if (!expanded) return
-    const exit = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false)
-    }
-    window.addEventListener('keydown', exit)
-    return () => window.removeEventListener('keydown', exit)
-  }, [expanded])
+    setTip(null)
+    return end
+  }, [tool])
   const pos = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     return {
@@ -164,12 +197,24 @@ export function Surface({
     // Schedule by elapsed time; a late timer accounts for every due 0.1 g dose.
     while (p.next <= time) {
       const t = time > p.time ? Math.max(0, Math.min(1, (p.next - p.time) / (time - p.time))) : 1
-      onDrop(p.x + (x - p.x) * t, p.y + (y - p.y) * t, 0.1)
+      if (onDrop(p.x + (x - p.x) * t, p.y + (y - p.y) * t, 0.1)) p.doses++
       p.next += 100
     }
+    const doses = p.doses
+    if (doses)
+      setTip((old) =>
+        old?.kind === 'dropper' &&
+        old.x === x &&
+        old.y === y &&
+        old.doses === doses &&
+        !old.released
+          ? old
+          : { kind: 'dropper', x, y, doses, released: false },
+      )
   }
   const hover = (x: number, y: number) => {
     if (cursor.current) {
+      cursor.current.classList.toggle('below', (y / H) * (canvas.current?.clientHeight ?? 0) < 43)
       cursor.current.style.left = (x / W) * 100 + '%'
       cursor.current.style.top = (y / H) * 100 + '%'
       cursor.current.hidden = tool !== 'dropper'
@@ -180,26 +225,32 @@ export function Surface({
     const p = pos(e)
     hover(p.x, p.y)
     if (tool === 'pick') {
-      onPick(field.sampleAt(p.x, p.y))
+      const hex = field.sampleAt(p.x, p.y)
+      onPick(hex)
+      setTip(hex ? { ...p, kind: 'pick', hex, id: ++sequence.current } : null)
       return
     }
     if (tool === 'paint') {
       if (grams !== null) onDrop(p.x, p.y, grams)
       return
     }
-    if (tool === 'dropper' && !color) return
+    if (tool === 'dropper' && !color) {
+      setTip(null)
+      return
+    }
     e.currentTarget.setPointerCapture(e.pointerId)
     active.current = {
       id: e.pointerId,
       ...p,
       mode: tool,
-      next: e.timeStamp + 100,
+      doses: 0,
+      next: e.timeStamp,
       time: e.timeStamp,
       clockStart: performance.now(),
       eventStart: e.timeStamp,
     }
     if (tool === 'dropper') {
-      onDrop(p.x, p.y, 0.1)
+      pulse(e.timeStamp, p.x, p.y)
       timer.current = setInterval(() => {
         const held = active.current
         if (held) pulse(held.eventStart + performance.now() - held.clockStart, held.x, held.y)
@@ -228,22 +279,17 @@ export function Surface({
     if (cursor.current && e.pointerType !== 'mouse') cursor.current.hidden = true
   }
   const hints = {
-    mix: 'Drag through the paint to blend',
-    dropper: 'Tap for 0.1 g · hold for more',
-    paint: grams === null ? 'Enter a valid amount' : 'Click to place ' + grams.toFixed(1) + ' g',
-    pick: 'Click the paint to sample its pigment',
+    mix: t('mixHint'),
+    dropper: color ? t('dropHint') : t('invalid'),
+    paint: !color ? t('invalid') : grams === null ? t('massError') : t('place', grams.toFixed(1)),
+    pick: t('pickHint'),
   }
-  const tools = [
-    ['mix', 'Spatula', Paintbrush],
-    ['dropper', 'Dropper', Pipette],
-    ['paint', 'Paint', Droplets],
-    ['pick', 'Color picker', ScanEye],
-  ] as const
+  const tools = ['mix', 'dropper', 'paint', 'pick'] as const
   return (
-    <section className={'panel surface ' + (expanded ? 'expanded' : '')} aria-label="Mixing canvas">
+    <section className="panel surface" aria-label={t('canvas')}>
       <div className="panel-head">
         <h2>
-          <Palette /> Mixing palette
+          <Palette /> {t('palette')}
         </h2>
         <div className="surface-actions">
           <span className="weight">{total.toFixed(1)} g</span>
@@ -251,18 +297,11 @@ export function Surface({
             className="quiet"
             onClick={() => {
               end()
+              setTip(null)
               reset()
             }}
           >
-            <RotateCcw /> Reset
-          </button>
-          <button
-            className="icon-button"
-            aria-label={expanded ? 'Close expanded canvas' : 'Expand canvas'}
-            aria-pressed={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? <Minimize /> : <Maximize />}
+            <RotateCcw /> {t('reset')}
           </button>
         </div>
       </div>
@@ -273,7 +312,7 @@ export function Surface({
           width={W}
           height={H}
           className={'paint ' + (tool === 'paint' ? 'place' : tool)}
-          aria-label="Editable paint surface"
+          aria-label={t('surface')}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
@@ -285,21 +324,28 @@ export function Surface({
         />
         {tool === 'dropper' && (
           <span ref={cursor} className="dropper-tip" hidden aria-hidden="true">
-            <Pipette fill={color ?? 'white'} />
+            <ToolIcon tool="dropper" color={color} nozzle />
           </span>
+        )}
+        {tip && tip.kind === tool && (
+          <PaletteTip
+            key={tip.kind === 'pick' ? tip.id : 'dropper'}
+            tip={tip}
+            clear={() => setTip(null)}
+          />
         )}
         <i ref={bead} className="falling-bead" aria-hidden="true" />
       </div>
-      <div className="tooltray" role="group" aria-label="Paint tools">
-        {tools.map(([key, label, Icon]) => (
+      <div className="tooltray" role="group" aria-label={t('tools')}>
+        {tools.map((key) => (
           <button
             key={key}
             className={tool === key ? 'chosen' : ''}
             aria-pressed={tool === key}
             onClick={() => setTool(key)}
           >
-            <Icon />
-            {label}
+            <ToolIcon tool={key} color={color} />
+            {t(key)}
           </button>
         ))}
         <button
@@ -307,12 +353,13 @@ export function Surface({
           disabled={!total}
           onClick={() => {
             end()
+            setTip(null)
             field.mixAll()
             draw.current()
           }}
         >
           <Blend />
-          Mix all
+          {t('all')}
         </button>
       </div>
       <div className="surface-foot">

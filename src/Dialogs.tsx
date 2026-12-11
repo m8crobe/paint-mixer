@@ -43,6 +43,8 @@ export function Dialogs({ mode, close, engine, setEngine, hasGL, parts, restore 
             <button
               key={e}
               className={'lab-option ' + (engine === e ? 'selected' : '')}
+              aria-label={e === 'canvas' ? 'Canvas 2D' : 'WebGL'}
+              aria-pressed={engine === e}
               disabled={e === 'webgl' && !hasGL}
               onClick={() => setEngine(e)}
             >
@@ -80,8 +82,7 @@ export function Dialogs({ mode, close, engine, setEngine, hasGL, parts, restore 
             <span>
               <b>Select a pigment</b>
               <small>
-                기본 안료를 고르거나 HEX 또는 컬러피커로 색을 선택하세요. + 버튼으로 사용자 팔레트에
-                저장합니다.
+                색상환 또는 HEX·RGB로 색을 선택하세요. Save 버튼으로 사용자 팔레트에 저장합니다.
               </small>
             </span>
           </div>
@@ -89,7 +90,10 @@ export function Dialogs({ mode, close, engine, setEngine, hasGL, parts, restore 
             <Scale />
             <span>
               <b>Dispense paint</b>
-              <small>그램을 입력해 투입하거나 Pour 도구로 캔버스를 길게 누르세요.</small>
+              <small>
+                중량을 입력하고 Dispense paint를 누른 뒤 원하는 위치를 클릭하세요. Dropper는 한
+                방울에 0.1 g입니다.
+              </small>
             </span>
           </div>
           <div className="guide-row">

@@ -3,7 +3,7 @@ import { createServer } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
 const [revision = 'after', root = process.cwd()] = process.argv.slice(2)
 if (!['before', 'after'].includes(revision)) throw Error('Choose before or after')
-const evidence = 'docs/evidence/wet-paint/' + revision + '/profile'
+const evidence = 'docs/evidence/color-studio/' + revision + '/profile'
 await mkdir(evidence, { recursive: true })
 const server = await createServer({
   root,
@@ -24,9 +24,13 @@ try {
   const base = 'http://127.0.0.1:4174'
   for (const engine of ['webgl', 'canvas']) {
     await page.goto(base)
+    const lab = page.getByRole('button', { name: 'Render lab', exact: true })
+    if (!(await page.getByRole('button', { name: 'Canvas 2D', exact: true }).isVisible()))
+      await lab.click()
     await page
       .getByRole('button', { name: engine === 'webgl' ? 'WebGL' : 'Canvas 2D', exact: true })
       .click()
+    if (await page.locator('dialog').isVisible()) await page.keyboard.press('Escape')
     const canvas = page.locator('canvas')
     await page.evaluate(() => document.fonts.ready)
     if (revision === 'after') await expect(canvas).toHaveAttribute('data-flow', 'settled')

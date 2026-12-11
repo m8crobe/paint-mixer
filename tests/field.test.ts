@@ -244,25 +244,46 @@ test('a nearby impact leaves the current outside its circular reach untouched', 
 })
 
 test('layered doses, knife entrainment and whole-palette mixing conserve every source', () => {
-  const f=new Field()
-  f.deposit(260,190,'#EF3421',12)
-  f.deposit(260,190,'#09A9FA',2)
-  f.deposit(540,140,'#A152FF',4)
-  const settle=()=>{while(f.moving)f.advance()}
+  const f = new Field()
+  f.deposit(260, 190, '#EF3421', 12)
+  f.deposit(260, 190, '#09A9FA', 2)
+  f.deposit(540, 140, '#A152FF', 4)
+  const settle = () => {
+    while (f.moving) f.advance()
+  }
   settle()
-  assert.equal(f.sampleAt(260,190),'#09A9FA')
-  assert.equal(f.sampleAt(540,140),'#A152FF')
-  assert.equal(f.sampleAt(10,10),null)
-  const before=f.pigmentMasses()
-  for(let i=0;i<4;i++) f.stroke(285,190,45,0,true)
+  assert.equal(f.sampleAt(260, 190), '#09A9FA')
+  assert.equal(f.sampleAt(540, 140), '#A152FF')
+  assert.equal(f.sampleAt(10, 10), null)
+  const before = f.pigmentMasses()
+  for (let i = 0; i < 4; i++) f.stroke(285, 190, 45, 0, true)
   settle()
-  assert.notEqual(f.sampleAt(260,190),'#09A9FA')
-  assert.equal(f.sampleAt(540,140),'#A152FF')
-  const expected=mix(before)
+  assert.notEqual(f.sampleAt(260, 190), '#09A9FA')
+  assert.equal(f.sampleAt(540, 140), '#A152FF')
+  const expected = mix(before)
   f.mixAll()
   settle()
-  for(const x of [265,540])assert.equal(f.sampleAt(x,x===265?190:140),expected)
-  f.pigmentMasses().forEach((p,i)=>close(p.grams,before[i].grams))
-  f.deposit(265,190,'#FFEE11',1)
-  assert.equal(f.sampleAt(265,190),'#FFEE11')
+  for (const x of [265, 540]) assert.equal(f.sampleAt(x, x === 265 ? 190 : 140), expected)
+  f.pigmentMasses().forEach((p, i) => close(p.grams, before[i].grams))
+  f.deposit(265, 190, '#FFEE11', 1)
+  assert.equal(f.sampleAt(265, 190), '#FFEE11')
+})
+
+test('partial automatic mixing can be interrupted by a fresh opaque layer', () => {
+  const f = new Field()
+  const deposits = [
+    { hex: '#FF1088', grams: 7 },
+    { hex: '#AACC4A', grams: 3 },
+    { hex: '#4782EA', grams: 2 },
+  ]
+  for (const p of deposits) f.deposit(250, 180, p.hex, p.grams)
+  while (f.moving) f.advance()
+  assert.equal(f.sampleAt(250, 180), deposits[2].hex)
+  f.mixAll()
+  for (let t = 0; t < 8; t++) f.advance()
+  f.pigmentMasses().forEach((p, i) => close(p.grams, deposits[i].grams))
+  f.deposit(250, 180, '#4782EA', 1)
+  while (f.moving) f.advance()
+  assert.equal(f.sampleAt(250, 180), '#4782EA')
+  f.pigmentMasses().forEach((p, i) => close(p.grams, deposits[i].grams + (i === 2 ? 1 : 0)))
 })

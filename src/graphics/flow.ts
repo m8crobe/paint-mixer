@@ -51,7 +51,7 @@ export class FilmFlow {
     }
   }
   // One 30 Hz simulation step. Alternate traversal to cancel scan bias.
-  step(d: Float32Array, stride=4, bed?: Float32Array, phase?: Int32Array): Region | null {
+  step(d: Float32Array, stride = 4, bed?: Float32Array, phase?: Int32Array): Region | null {
     if (!this.region || !this.ticks) return null
     const box = this.region,
       forward = this.ticks % 2 === 0,
@@ -61,8 +61,8 @@ export class FilmFlow {
       const ha = d[a],
         hb = d[b]
       if (ha + hb < 0.001) return
-      if (phase && ha>0 && hb>0 && phase[a/stride]!==phase[b/stride]) return
-      const slope = ha - hb + (bed ? bed[a]-bed[b] : 0)
+      if (phase && ha > 0 && hb > 0 && phase[a / stride] !== phase[b / stride]) return
+      const slope = ha - hb + (bed ? bed[a] - bed[b] : 0)
       const pinning = ha < 0.12 || hb < 0.12 ? 0.2 : 0.042
       const pressure = Math.sign(slope) * Math.max(0, Math.abs(slope) - pinning)
       const flux = weight * (0.34 * pressure + drift * (drift > 0 ? ha : hb))
@@ -73,7 +73,7 @@ export class FilmFlow {
       const old = d[to],
         total = old + volume
       for (let c = 1; c < stride; c++) d[to + c] += ((d[from + c] - d[to + c]) * volume) / total
-      if(phase && !old)phase[to/stride]=phase[from/stride]
+      if (phase && !old) phase[to / stride] = phase[from / stride]
       d[to] = total
       d[from] -= volume
     }
@@ -94,7 +94,12 @@ export class FilmFlow {
         if (col + 1 < box.right)
           exchange(k * stride, (k + sign) * stride, sign * this.impulseX[k] * 0.64, weight)
         if (row + 1 < box.bottom)
-          exchange(k * stride, (k + sign * this.width) * stride, sign * this.impulseY[k] * 0.64, weight)
+          exchange(
+            k * stride,
+            (k + sign * this.width) * stride,
+            sign * this.impulseY[k] * 0.64,
+            weight,
+          )
         this.impulseX[k] *= 0.86
         this.impulseY[k] *= 0.86
       }

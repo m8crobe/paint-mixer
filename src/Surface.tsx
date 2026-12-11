@@ -1,11 +1,21 @@
 import { useEffect, useRef, type RefObject, type PointerEvent as ReactPointerEvent } from 'react'
-import { Droplet, Scan, MousePointer2, RotateCcw, Maximize, Minimize } from 'lucide-react'
+import {
+  Droplets,
+  Pipette,
+  Paintbrush,
+  Palette,
+  Blend,
+  ScanEye,
+  RotateCcw,
+  Maximize,
+  Minimize,
+} from 'lucide-react'
 import { Field, W, H } from './graphics/field'
 import { canvasRenderer } from './graphics/canvas'
 import { webglRenderer } from './graphics/webgl'
 import { useState } from 'react'
 export type Engine = 'canvas' | 'webgl'
-export type Tool = 'mix' | 'pour'
+export type Tool = 'mix' | 'dropper' | 'paint' | 'pick'
 export type DropCue = (x: number, y: number, hex: string) => void
 type Props = {
   cue: RefObject<DropCue>
@@ -16,6 +26,9 @@ type Props = {
   draw: RefObject<() => void>
   onFallback: () => void
   onDrop: (x: number, y: number, g: number) => void
+  grams: number | null
+  color: string | null
+  onPick: (color: string | null) => void
   reset: () => void
   total: number
 }
@@ -30,11 +43,24 @@ export function Surface({
   onDrop,
   reset,
   total,
+  grams,
+  color,
+  onPick,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
     bead = useRef<HTMLElement>(null),
     [expanded, setExpanded] = useState(false)
-  const active = useRef<{ id: number; x: number; y: number; mode: Tool } | null>(null),
+  const cursor = useRef<HTMLSpanElement>(null)
+  const active = useRef<{
+      id: number
+      x: number
+      y: number
+      mode: Tool
+      next: number
+      time: number
+      clockStart: number
+      eventStart: number
+    } | null>(null),
     timer = useRef<ReturnType<typeof setInterval> | null>(null)
   useEffect(() => {
     let flight: Animation | undefined
@@ -45,17 +71,13 @@ export function Surface({
       node.style.top = (y / H) * 100 + '%'
       node.style.backgroundColor = hex
       flight?.cancel()
-      if (active.current?.mode === 'pour') {
-        node.dataset.pouring = 'true'
-        return
-      }
       flight = node.animate(
         [
-          { transform: 'translate(-50%,-34px) scale(.65,1.12)', opacity: 0.8 },
+          { transform: 'translate(-50%,-16px) scale(.65,1.12)', opacity: 0.8 },
           { transform: 'translate(-50%,-4px) scale(.96,.93)', opacity: 1, offset: 0.72 },
           { transform: 'translate(-50%,0) scale(1.45,.40)', opacity: 0 },
         ],
-        { duration: 145, easing: 'ease-in' },
+        { duration: 95, easing: 'ease-in' },
       )
     }
     return () => {
@@ -97,9 +119,14 @@ export function Surface({
         if (!frame) frame = requestAnimationFrame(tick)
       }
       if (field.moving) draw.current()
+      const visibility = () => {
+        if (document.hidden) end()
+      }
+      document.addEventListener('visibilitychange', visibility)
       window.addEventListener('blur', end)
       return () => {
         end()
+        document.removeEventListener('visibilitychange', visibility)
         window.removeEventListener('blur', end)
         c.removeEventListener('webglcontextlost', lost)
         cancelAnimationFrame(frame)
@@ -115,6 +142,7 @@ export function Surface({
       throw error
     }
   }, [field, engine, draw, onFallback])
+  useEffect(() => end, [tool])
   useEffect(() => {
     if (!expanded) return
     const exit = (e: KeyboardEvent) => {
@@ -130,43 +158,113 @@ export function Surface({
       y: Math.min(H - 1, Math.max(0, ((e.clientY - rect.top) * H) / rect.height)),
     }
   }
+  const pulse = (time: number, x: number, y: number) => {
+    const p = active.current
+    if (!p || p.mode !== 'dropper') return
+    // Schedule by elapsed time; a late timer accounts for every due 0.1 g dose.
+    while (p.next <= time) {
+      const t = time > p.time ? Math.max(0, Math.min(1, (p.next - p.time) / (time - p.time))) : 1
+      onDrop(p.x + (x - p.x) * t, p.y + (y - p.y) * t, 0.1)
+      p.next += 100
+    }
+  }
+  const hover = (x: number, y: number) => {
+    if (cursor.current) {
+      cursor.current.style.left = (x / W) * 100 + '%'
+      cursor.current.style.top = (y / H) * 100 + '%'
+      cursor.current.hidden = tool !== 'dropper'
+    }
+  }
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (active.current || e.button !== 0) return
+    const p = pos(e)
+    hover(p.x, p.y)
+    if (tool === 'pick') {
+      onPick(field.sampleAt(p.x, p.y))
+      return
+    }
+    if (tool === 'paint') {
+      if (grams !== null) onDrop(p.x, p.y, grams)
+      return
+    }
+    if (tool === 'dropper' && !color) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    active.current = { id: e.pointerId, ...pos(e), mode: tool }
-    if (tool === 'pour') {
-      const drop = () => {
-        const p = active.current
-        if (p) onDrop(p.x, p.y, 0.3)
-      }
-      drop()
-      timer.current = setInterval(drop, 100)
+    active.current = {
+      id: e.pointerId,
+      ...p,
+      mode: tool,
+      next: e.timeStamp + 100,
+      time: e.timeStamp,
+      clockStart: performance.now(),
+      eventStart: e.timeStamp,
+    }
+    if (tool === 'dropper') {
+      onDrop(p.x, p.y, 0.1)
+      timer.current = setInterval(() => {
+        const held = active.current
+        if (held) pulse(held.eventStart + performance.now() - held.clockStart, held.x, held.y)
+      }, 50)
     }
   }
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const prev = active.current
-    if (!prev || e.pointerId !== prev.id) return
-    const p = pos(e)
+    const p = pos(e),
+      prev = active.current
+    if (prev && prev.id !== e.pointerId) return
+    hover(p.x, p.y)
+    if (!prev) return
     if (prev.mode === 'mix') {
       field.stroke(p.x, p.y, p.x - prev.x, p.y - prev.y, engine === 'webgl')
       draw.current()
-    }
-    Object.assign(prev, p)
+    } else pulse(e.timeStamp, p.x, p.y)
+    Object.assign(prev, p, { time: e.timeStamp })
   }
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (active.current?.id === e.pointerId) end()
+    if (active.current?.id !== e.pointerId) return
+    if (e.type === 'pointerup') {
+      const p = pos(e)
+      pulse(e.timeStamp, p.x, p.y)
+    }
+    end()
+    if (cursor.current && e.pointerType !== 'mouse') cursor.current.hidden = true
   }
+  const hints = {
+    mix: 'Drag through the paint to blend',
+    dropper: 'Tap for 0.1 g · hold for more',
+    paint: grams === null ? 'Enter a valid amount' : 'Click to place ' + grams.toFixed(1) + ' g',
+    pick: 'Click the paint to sample its pigment',
+  }
+  const tools = [
+    ['mix', 'Spatula', Paintbrush],
+    ['dropper', 'Dropper', Pipette],
+    ['paint', 'Paint', Droplets],
+    ['pick', 'Color picker', ScanEye],
+  ] as const
   return (
     <section className={'panel surface ' + (expanded ? 'expanded' : '')} aria-label="Mixing canvas">
       <div className="panel-head">
         <h2>
-          <Scan />
-          Mixing canvas
+          <Palette /> Mixing palette
         </h2>
-        <button className="quiet" onClick={reset}>
-          <RotateCcw size={14} />
-          Reset
-        </button>
+        <div className="surface-actions">
+          <span className="weight">{total.toFixed(1)} g</span>
+          <button
+            className="quiet"
+            onClick={() => {
+              end()
+              reset()
+            }}
+          >
+            <RotateCcw /> Reset
+          </button>
+          <button
+            className="icon-button"
+            aria-label={expanded ? 'Close expanded canvas' : 'Expand canvas'}
+            aria-pressed={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? <Minimize /> : <Maximize />}
+          </button>
+        </div>
       </div>
       <div className="plate">
         <canvas
@@ -174,65 +272,51 @@ export function Surface({
           ref={canvas}
           width={W}
           height={H}
-          className={'paint ' + tool}
+          className={'paint ' + (tool === 'paint' ? 'place' : tool)}
           aria-label="Editable paint surface"
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
           onPointerCancel={up}
           onLostPointerCapture={up}
+          onPointerLeave={() => {
+            if (cursor.current) cursor.current.hidden = true
+          }}
         />
+        {tool === 'dropper' && (
+          <span ref={cursor} className="dropper-tip" hidden aria-hidden="true">
+            <Pipette fill={color ?? 'white'} />
+          </span>
+        )}
         <i ref={bead} className="falling-bead" aria-hidden="true" />
-        <div className="plate-id">
-          <i />
-          LIVE SURFACE
-        </div>
+      </div>
+      <div className="tooltray" role="group" aria-label="Paint tools">
+        {tools.map(([key, label, Icon]) => (
+          <button
+            key={key}
+            className={tool === key ? 'chosen' : ''}
+            aria-pressed={tool === key}
+            onClick={() => setTool(key)}
+          >
+            <Icon />
+            {label}
+          </button>
+        ))}
         <button
-          className="expand"
-          aria-label={expanded ? 'Close expanded canvas' : 'Expand canvas'}
-          aria-pressed={expanded}
-          onClick={() => setExpanded(!expanded)}
+          className="mix-all"
+          disabled={!total}
+          onClick={() => {
+            end()
+            field.mixAll()
+            draw.current()
+          }}
         >
-          {expanded ? <Minimize /> : <Maximize />}
+          <Blend />
+          Mix all
         </button>
-        <i className="cross tl" />
-        <i className="cross tr" />
-        <i className="cross bl" />
-        <i className="cross br" />
-        <div className="tooltray" role="group" aria-label="Paint tools">
-          <button
-            className={tool === 'mix' ? 'chosen' : ''}
-            aria-pressed={tool === 'mix'}
-            onClick={() => setTool('mix')}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m3 21 2-7 5-4 4 4-4 5-7 2Zm9-9 3-3 2 1 4-6-1-1-5 5" />
-            </svg>
-            Spatula<kbd>1</kbd>
-          </button>
-          <button
-            className={tool === 'pour' ? 'chosen' : ''}
-            aria-pressed={tool === 'pour'}
-            onClick={() => setTool('pour')}
-          >
-            <Droplet />
-            Pour<kbd>2</kbd>
-          </button>
-        </div>
       </div>
       <div className="surface-foot">
-        <span>
-          <MousePointer2 size={13} />
-          {tool === 'mix' ? 'Drag across the paint to mix' : 'Press and hold to pour paint'}
-        </span>
-        <span className="mono">{total.toFixed(1)} g</span>
+        <span>{hints[tool]}</span>
       </div>
     </section>
   )

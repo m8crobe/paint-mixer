@@ -50,7 +50,7 @@ void main(){
  p.y=textureSize(paint,0).y-1-p.y;
  vec4 m=cell(p);
  float grain=fract(sin(dot(vec2(p),vec2(43.718,21.355)))*43758.5453);
- vec3 plate=vec3(.934,.921,.889)+(grain-.5)*.015;
+ vec3 plate=vec3(.935)+(grain-.5)*.015;
  // Short soft contact shadow, extending towards the lower left.
  float blocker=.42*cell(p+ivec2(2,-1)).r+.32*cell(p+ivec2(5,-2)).r+
                .19*cell(p+ivec2(9,-4)).r+.07*cell(p+ivec2(14,-6)).r;

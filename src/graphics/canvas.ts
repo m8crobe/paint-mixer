@@ -84,7 +84,7 @@ export function canvasRenderer(canvas: HTMLCanvasElement, field: Field): Rendere
           const k = (y * W + x) * 4,
             floorHeight = d[k]
           const grain = ((((x * 1597) ^ (y * 5171) ^ (x * y * 13)) & 15) / 15) * 2.9
-          const bg = [238 + grain, 235 + grain, 226 + grain]
+          const bg = [238 + grain, 238 + grain, 238 + grain]
           const height = (dx: number, dy: number) =>
             d[(Math.min(H - 1, Math.max(0, y + dy)) * W + Math.min(W - 1, Math.max(0, x + dx))) * 4]
           const blocker =

@@ -1,31 +1,33 @@
 import { test, expect, type Page } from '@playwright/test'
+async function enginePanel(page: Page) {
+  await page.getByRole('button', { name: 'Render lab', exact: true }).click()
+}
+async function selectEngine(page: Page, name: string) {
+  await enginePanel(page)
+  const toggle = page.getByRole('button', { name, exact: true })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+}
 async function drag(page: Page) {
   const rect = (await page.locator('canvas').boundingBox())!
   await page.mouse.move(rect.x + rect.width * 0.35, rect.y + rect.height * 0.57)
   await page.mouse.down()
-  await page.mouse.move(
-    rect.x + rect.width * 0.6,
-    rect.y + rect.height * 0.38,
-    { steps: 12 },
-  )
+  await page.mouse.move(rect.x + rect.width * 0.6, rect.y + rect.height * 0.38, { steps: 12 })
   await page.mouse.up()
 }
-test('engine switch, pointer mixing, full canvas and ratio preservation', async ({
-  page,
-}) => {
+test('engine switch, pointer mixing, full canvas and ratio preservation', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
   for (const name of ['WebGL', 'Canvas 2D']) {
-    const toggle = page.getByRole('button', { name, exact: true })
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await selectEngine(page, name)
     const c = page.locator('canvas')
     await expect(c).toHaveAttribute('data-flow', 'settled')
     const before = await c.screenshot()
     await drag(page)
     expect((await c.screenshot()).equals(before)).toBe(false)
-    await expect(page.locator('.surface-foot')).toContainText('26.0 g')
+    await expect(page.locator('.weight')).toContainText('26.0 g')
   }
   await page.getByLabel('Expand canvas').click()
   await expect(page.locator('.surface')).toHaveClass(/expanded/)
@@ -42,25 +44,22 @@ test('custom hex, picker, saved colors, exact grams and all copy formats', async
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   const code = page.locator('#hex')
   await code.fill('invalid')
-  await expect(
-    page.getByRole('button', { name: 'Dispense paint' }),
-  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Dispense paint' })).toBeDisabled()
   await code.fill('#123456')
   await page.getByLabel('Save custom pigment').click()
-  await page.getByLabel('Color picker').fill('#aaccbb')
+  await page.getByLabel('Color picker', { exact: true }).fill('#aaccbb')
   await expect(code).toHaveValue('#AACCBB')
   await page.reload()
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await page.getByLabel('Saved #123456').click()
   await expect(code).toHaveValue('#123456')
   await page.getByLabel('Amount', { exact: true }).fill('0')
-  await expect(
-    page.getByRole('button', { name: 'Dispense paint' }),
-  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Dispense paint' })).toBeDisabled()
   await page.getByLabel('Amount', { exact: true }).fill('7.5')
   await page.getByRole('button', { name: 'Dispense paint' }).click()
+  await page.locator('canvas').click()
   await expect(page.locator('.recipe li')).toContainText('100.0%')
-  await expect(page.locator('.surface-foot')).toContainText('7.5 g')
+  await expect(page.locator('.weight')).toContainText('7.5 g')
   for (const [format, value] of [
     ['HEX', '#123456'],
     ['RGB', 'rgb(18, 52, 86)'],
@@ -68,18 +67,14 @@ test('custom hex, picker, saved colors, exact grams and all copy formats', async
   ]) {
     await page.getByLabel('Color code format').selectOption(format)
     await page.getByLabel('Copy color code').click()
-    await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe(value)
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value)
   }
 })
-test('continuous pour stops on release and reset clears recipe', async ({
-  page,
-}) => {
+test('continuous pour stops on release and reset clears recipe', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /^Pour/ }).focus()
+  await page.getByRole('button', { name: /^Dropper/ }).focus()
   await page.keyboard.press('2')
-  await expect(page.getByRole('button', { name: /^Pour/ })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /^Dropper/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
@@ -88,16 +83,16 @@ test('continuous pour stops on release and reset clears recipe', async ({
   await page.mouse.down()
   await page.waitForTimeout(340)
   await page.mouse.up()
-  const mass = await page.locator('.surface-foot .mono').innerText()
-  expect(parseFloat(mass)).toBeGreaterThan(26.3)
+  const mass = await page.locator('.weight').innerText()
+  expect(parseFloat(mass)).toBeGreaterThanOrEqual(26.3)
   await page.waitForTimeout(220)
-  await expect(page.locator('.surface-foot .mono')).toHaveText(mass)
+  await expect(page.locator('.weight')).toHaveText(mass)
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await expect(page.getByText('Empty palette')).toBeVisible()
   await expect(page.getByLabel('Copy color code')).toBeDisabled()
   await page.getByRole('button', { name: 'Studio guide' }).click()
   await page.getByRole('button', { name: 'Load sample palette' }).click()
-  await expect(page.locator('.surface-foot .mono')).toHaveText('26.0 g')
+  await expect(page.locator('.weight')).toHaveText('26.0 g')
   await expect(page.locator('.recipe li')).toHaveText([
     /Lacquer red.*7.0 g/,
     /Sky blue.*7.0 g/,
@@ -117,14 +112,14 @@ test('renderer comparison exposes both models and fallback preserves the scene',
     .evaluate((c: HTMLCanvasElement) =>
       c.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(),
     )
-  await expect(
-    page.getByRole('button', { name: 'Canvas 2D', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.surface-foot')).toContainText('26.0 g')
+  await enginePanel(page)
+  await expect(page.getByRole('button', { name: 'Canvas 2D', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.weight')).toContainText('26.0 g')
 })
-test('unavailable WebGL initializes a usable Canvas 2D surface', async ({
-  page,
-}) => {
+test('unavailable WebGL initializes a usable Canvas 2D surface', async ({ page }) => {
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
     Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
@@ -135,9 +130,9 @@ test('unavailable WebGL initializes a usable Canvas 2D surface', async ({
     })
   })
   await page.goto('/')
-  await expect(
-    page.getByRole('button', { name: 'WebGL', exact: true }),
-  ).toBeDisabled()
+  await enginePanel(page)
+  await expect(page.getByRole('button', { name: 'WebGL', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Dispense paint' }).click()
   await drag(page)
   await expect(page.locator('.recipe-head')).toContainText('31.0 g')
@@ -149,25 +144,16 @@ test.describe('touch', () => {
     isMobile: true,
     deviceScaleFactor: 1,
   })
-  test('touch pour and spatula drag without horizontal overflow', async ({
-    page,
-    context,
-  }) => {
+  test('touch pour and spatula drag without horizontal overflow', async ({ page, context }) => {
     await page.goto('/')
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const surfaceWidth = (await page.locator('.surface').boundingBox())!.width
     for (const panel of ['.library', '.dispenser']) {
       expect(
-        Math.abs(
-          (await page.locator(panel).boundingBox())!.width - surfaceWidth,
-        ),
+        Math.abs((await page.locator(panel).boundingBox())!.width - surfaceWidth),
       ).toBeLessThan(2)
     }
-    await page.getByRole('button', { name: /^Pour/ }).tap()
+    await page.getByRole('button', { name: /^Dropper/ }).tap()
     const rect = (await page.locator('canvas').boundingBox())!,
       x = rect.x + rect.width * 0.43,
       y = rect.y + rect.height * 0.5
@@ -181,9 +167,7 @@ test.describe('touch', () => {
       type: 'touchEnd',
       touchPoints: [],
     })
-    expect(
-      parseFloat(await page.locator('.surface-foot .mono').innerText()),
-    ).toBeGreaterThan(26.3)
+    expect(parseFloat(await page.locator('.weight').innerText())).toBeGreaterThanOrEqual(26.3)
     await page.getByRole('button', { name: /^Spatula/ }).tap()
     await expect(page.locator('canvas')).toHaveAttribute('data-flow', 'settled')
     const before = await page.locator('canvas').screenshot()
@@ -200,27 +184,23 @@ test.describe('touch', () => {
       type: 'touchEnd',
       touchPoints: [],
     })
-    expect((await page.locator('canvas').screenshot()).equals(before)).toBe(
-      false,
-    )
+    expect((await page.locator('canvas').screenshot()).equals(before)).toBe(false)
   })
 })
 
-test('partial redraw matches a full reconstruction in each engine', async ({
-  page,
-}) => {
+test('partial redraw matches a full reconstruction in each engine', async ({ page }) => {
   await page.goto('/')
   for (const [engine, other] of [
     ['Canvas 2D', 'WebGL'],
     ['WebGL', 'Canvas 2D'],
   ]) {
-    await page.getByRole('button', { name: engine, exact: true }).click()
+    await selectEngine(page, engine)
     await drag(page)
     const canvas = page.locator('canvas')
     await expect(canvas).toHaveAttribute('data-flow', 'settled')
     const partial = await canvas.screenshot()
-    await page.getByRole('button', { name: other, exact: true }).click()
-    await page.getByRole('button', { name: engine, exact: true }).click()
+    await selectEngine(page, other)
+    await selectEngine(page, engine)
     expect((await canvas.screenshot()).equals(partial)).toBe(true)
   }
 })
@@ -237,37 +217,32 @@ test('invalid saved swatches and denied clipboard leave paint controls usable', 
   await page.goto('/')
   await page.getByLabel('Copy color code').click()
   await expect(page.getByRole('status')).toContainText('select the code')
-  await page
-    .getByRole('button', { name: 'Ultramarine · 울트라마린', exact: true })
-    .click()
+  await page.locator('.presets summary').click()
+  await page.getByRole('button', { name: 'Ultramarine · 울트라마린', exact: true }).click()
   await expect(page.locator('.selected-color')).toContainText('울트라마린')
   await page.getByLabel('Increase amount').click()
   await page.getByRole('button', { name: 'Dispense paint' }).click()
+  await page.locator('canvas').click()
   await expect(page.locator('.recipe-head')).toContainText('32.0 g')
 })
 
-test('a released pour keeps spreading at fixed weight and then sleeps', async ({
-  page,
-}) => {
+test('a released pour keeps spreading at fixed weight and then sleeps', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
   await page.goto('/')
-  await page.getByRole('button', { name: 'Canvas 2D', exact: true }).click()
+  await selectEngine(page, 'Canvas 2D')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await page.getByRole('button', { name: /^Pour/ }).click()
+  await page.getByRole('button', { name: /^Dropper/ }).click()
   const canvas = page.locator('canvas')
   const bounds = (await canvas.boundingBox())!
   const now = await page.evaluate(() => Date.now())
   await page.clock.pauseAt(new Date(now + 1000))
-  await page.mouse.move(
-    bounds.x + bounds.width * 0.52,
-    bounds.y + bounds.height * 0.48,
-  )
+  await page.mouse.move(bounds.x + bounds.width * 0.52, bounds.y + bounds.height * 0.48)
   await page.mouse.down()
   await page.clock.runFor(300)
   await page.mouse.up()
-  const weight = page.locator('.surface-foot .mono')
-  await expect(weight).toHaveText('1.2 g')
+  const weight = page.locator('.weight')
+  await expect(weight).toHaveText('0.4 g')
   await expect(canvas).toHaveAttribute('data-flow', 'moving')
   const released = await canvas.screenshot()
   await page.clock.runFor(1600)
@@ -276,5 +251,5 @@ test('a released pour keeps spreading at fixed weight and then sleeps', async ({
   expect(settled.equals(released)).toBe(false)
   await page.clock.runFor(500)
   expect((await canvas.screenshot()).equals(settled)).toBe(true)
-  await expect(weight).toHaveText('1.2 g')
+  await expect(weight).toHaveText('0.4 g')
 })

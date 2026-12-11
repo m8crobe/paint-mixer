@@ -44,19 +44,15 @@ export function MixAnalysis({
       <div className="panel-head">
         <h2>
           <SwatchBook />
-          Mix analysis
+          Mix recipe
         </h2>
-        <span className="analytic-label">
-          <i />
-          WEIGHTED MIX
-        </span>
       </div>
       <div className="result-grid">
         <div className="result-swatch" style={{ background: result ?? 'transparent' }}>
           <span>{result ?? 'EMPTY'}</span>
         </div>
         <div className="result-data">
-          <div className="mini-label">MIXED COLOR</div>
+          <div className="mini-label">PREDICTED MIX</div>
           <h3>
             {resultName?.en ?? 'Empty palette'} <small>{resultName?.ko}</small>
           </h3>

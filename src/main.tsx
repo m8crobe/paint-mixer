@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleHelp, FlaskConical, Palette, Pipette, Sun, Moon, Languages } from 'lucide-react'
 import { Field } from './graphics/field'
-import { sample, nearest, rgb, type Portion } from './color'
+import { ColorNamesProvider, SimilarColors, useColorNames } from './CatalogProvider'
+import { sample, rgb, type Portion } from './color'
 import { MixAnalysis } from './MixAnalysis'
 import { PigmentControls, Dispenser } from './PigmentControls'
 import { Surface, type Tool, type Engine, type DropCue } from './Surface'
@@ -27,7 +28,9 @@ function Studio() {
   const preferences = usePreferences()
   return (
     <Locale.Provider value={preferences.lang}>
-      <App {...preferences} />
+      <ColorNamesProvider>
+        <App {...preferences} />
+      </ColorNamesProvider>
     </Locale.Provider>
   )
 }
@@ -46,6 +49,8 @@ function App({ lang, dark, chooseLanguage, toggleTheme }: ReturnType<typeof useP
   const [recent, setRecent] = useState(() => loadSwatches('paint-mixer:recent').slice(0, 8))
   const [picked, setPicked] = useState<string | null>(null),
     [mass, setMass] = useState('5.0')
+  const find = useColorNames()
+  const pickedName = picked ? find(picked) : null
   const amount = Number(mass)
   const validMass =
     Number.isFinite(amount) &&
@@ -192,11 +197,11 @@ function App({ lang, dark, chooseLanguage, toggleTheme }: ReturnType<typeof useP
                   <Pipette />
                   {t('sampled')}
                 </h2>
-                {picked ? (
+                {picked && pickedName ? (
                   <>
                     <span className="sample-chip" style={{ background: picked }} />
                     <div>
-                      <strong>{labelFor(nearest(picked)).full}</strong>
+                      <strong>{labelFor(pickedName.primary).full}</strong>
                       <small>
                         {picked} · rgb({rgb(picked).join(', ')})
                       </small>
@@ -211,6 +216,7 @@ function App({ lang, dark, chooseLanguage, toggleTheme }: ReturnType<typeof useP
                     >
                       {t('use')}
                     </button>
+                    <SimilarColors match={pickedName} />
                   </>
                 ) : (
                   <small>{t('sampleHint')}</small>

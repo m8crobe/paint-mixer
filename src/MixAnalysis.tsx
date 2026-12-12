@@ -2,7 +2,8 @@ import { useMessages } from './preferences'
 import type { Message } from './messages'
 import { useState, useEffect } from 'react'
 import { Check, ChevronDown, Copy, Scale, SwatchBook } from 'lucide-react'
-import { mix, nearest, rgb, hsl, type Portion } from './color'
+import { SimilarColors, useColorNames } from './CatalogProvider'
+import { mix, rgb, hsl, type Portion } from './color'
 export function MixAnalysis({
   parts,
   total,
@@ -16,7 +17,9 @@ export function MixAnalysis({
   const [copied, setCopied] = useState(false)
   const [format, setFormat] = useState<'HEX' | 'RGB' | 'HSL'>('HEX')
   const result = mix(parts)
-  const resultName = result ? nearest(result) : null
+  const find = useColorNames()
+  const match = result ? find(result) : null
+  const resultName = match?.primary
   const codes = {
     HEX: result ?? '—',
     RGB: result ? 'rgb(' + rgb(result).join(', ') + ')' : '—',
@@ -84,6 +87,7 @@ export function MixAnalysis({
               {copied ? <Check /> : <Copy />}
             </button>
           </div>
+          {match && <SimilarColors match={match} />}
         </div>
         <div className="recipe">
           <div className="recipe-head">
@@ -99,14 +103,17 @@ export function MixAnalysis({
             ))}
           </div>
           <ul>
-            {parts.map((p) => (
-              <li key={p.hex}>
-                <i style={{ background: p.hex }} />
-                <span title={labelFor(nearest(p.hex)).full}>{nearest(p.hex).en}</span>
-                <b>{p.grams.toFixed(1)} g</b>
-                <em>{((100 * p.grams) / total).toFixed(1)}%</em>
-              </li>
-            ))}
+            {parts.map((p) => {
+              const name = find(p.hex).primary
+              return (
+                <li key={p.hex}>
+                  <i style={{ background: p.hex }} />
+                  <span title={labelFor(name).full}>{name.en}</span>
+                  <b>{p.grams.toFixed(1)} g</b>
+                  <em>{((100 * p.grams) / total).toFixed(1)}%</em>
+                </li>
+              )
+            })}
           </ul>
           {!total && <small>{t('start')}</small>}
         </div>

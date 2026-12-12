@@ -19,7 +19,7 @@ const lacquer = [
   ['#09A9FA', 'Sky blue', '스카이 블루'],
   ['#C12BE8', 'Violet', '바이올렛'],
 ] as const
-const names: readonly (readonly string[])[] = [
+export const studioNames: readonly (readonly string[])[] = [
   ...pigments,
   ...lacquer,
   ['#000000', 'Black', '검정'],
@@ -79,11 +79,13 @@ export function mix(parts: Portion[], model: 'km' | 'geometric' = 'km'): string 
     )
   return hexOf(coefficients.map((v) => (model === 'km' ? reflect(v) : 255 * Math.exp(v))) as RGB)
 }
-function lab(hex: string) {
-  const [r, g, b] = rgb(hex).map((v) => {
+export function linearRgb(hex: string) {
+  return rgb(hex).map((v) => {
     const t = v / 255
     return t <= 0.04045 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4
   })
+}
+export function oklab([r, g, b]: number[]) {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
     m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
     s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
@@ -93,9 +95,9 @@ function lab(hex: string) {
     0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ]
 }
-const lookup = names.map(([hex, en, ko]) => ({ hex, en, ko, lab: lab(hex) }))
+const lookup = studioNames.map(([hex, en, ko]) => ({ hex, en, ko, lab: oklab(linearRgb(hex)) }))
 export function nearest(hex: string) {
-  const value = lab(hex)
+  const value = oklab(linearRgb(hex))
   const dist = (p: (typeof lookup)[number]) => p.lab.reduce((s, v, i) => s + (v - value[i]) ** 2, 0)
   return lookup.reduce((a, b) => (dist(a) <= dist(b) ? a : b))
 }

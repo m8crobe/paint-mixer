@@ -2,7 +2,8 @@ import { useMessages } from './preferences'
 import type { Message } from './messages'
 import { useState, type PointerEvent } from 'react'
 import { Check, Plus, Minus, SlidersHorizontal, Pipette, ChevronDown } from 'lucide-react'
-import { nearest, pigments, hexOf, type RGB } from './color'
+import { SimilarColors, useColorNames } from './CatalogProvider'
+import { pigments, hexOf, type RGB } from './color'
 import { selection, fromHSV, parseColorCode, loadSwatches } from './selection'
 import { ColorReadout } from './ColorReadout'
 type Props = {
@@ -13,9 +14,11 @@ type Props = {
 }
 export function PigmentControls({ chosen, change, recent, notify }: Props) {
   const { t, labelFor } = useMessages()
+  const find = useColorNames()
   const [saved, setSaved] = useState(() => loadSwatches('paint-mixer:swatches'))
   const { hex, hue, sat, value } = chosen,
-    name = nearest(hex)
+    match = find(hex),
+    name = match.primary
   const choose = (c: string) => change(selection(c))
   const hsv = (h: number, s: number, v: number) =>
     change({ ...selection(fromHSV(h, s, v)), hue: h, sat: s, value: v })
@@ -129,6 +132,7 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
           </button>
         </div>
         <ColorReadout label="selected" hex={hex} notify={notify} />
+        {chosen.valid && <SimilarColors match={match} />}
         <label className="field-label" htmlFor="hex">
           {t('custom')}
         </label>
@@ -181,7 +185,7 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
                 <button
                   key={c}
                   style={{ background: c }}
-                  title={c}
+                  title={labelFor(find(c).primary).full + ' · ' + c}
                   aria-label={t('recentColor', c)}
                   onClick={() => choose(c)}
                 />
@@ -200,7 +204,7 @@ export function PigmentControls({ chosen, change, recent, notify }: Props) {
                   key={c}
                   style={{ background: c }}
                   aria-label={t('savedColor', c)}
-                  title={c}
+                  title={labelFor(find(c).primary).full + ' · ' + c}
                   onClick={() => choose(c)}
                 />
               ))}

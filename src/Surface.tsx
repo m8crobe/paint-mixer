@@ -1,5 +1,5 @@
 import { useMessages } from './preferences'
-import { nearest } from './color'
+import { useColorNames } from './CatalogProvider'
 import { TubeStroke } from './tube'
 import { ToolIcon } from './ToolIcon'
 import {
@@ -21,7 +21,8 @@ type Tip = { x: number; y: number } & (
 )
 function PaletteTip({ tip, clear }: { tip: Tip; clear: () => void }) {
   const { labelFor } = useMessages()
-  const sampled = tip.kind === 'pick' ? nearest(tip.hex) : null
+  const find = useColorNames()
+  const sampled = tip.kind === 'pick' ? find(tip.hex).primary : null
   const local = sampled && labelFor(sampled).local
   const above = tip.y > H / 2
   const left = tip.x > W / 2

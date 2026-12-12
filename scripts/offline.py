@@ -29,7 +29,10 @@ def standalone_html(dist: Path) -> str:
     html, styles = re.subn(r'<link rel="stylesheet" crossorigin href="/(assets/[^"]+)">', style, html)
     if scripts != 1 or styles != 1 or '/assets/' in html:
         raise ValueError('Check the Vite bundle layout and external asset references')
-    return html
+    catalog = (dist / 'color-names-3fbb7b5.txt').read_text(encoding='utf-8')
+    if '<' in catalog:
+        raise ValueError('Unexpected markup in color data')
+    return html.replace('</head>', f'<script id="color-names" type="text/plain">{catalog}</script></head>')
 
 
 if __name__ == '__main__':

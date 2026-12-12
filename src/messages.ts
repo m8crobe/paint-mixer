@@ -25,6 +25,7 @@ const messages = {
   ],
   cleared: ['Palette cleared', '팔레트를 비웠습니다', 'パレットを空にしました'],
   noPaint: ['No paint at this point', '이곳에는 물감이 없습니다', 'ここには絵の具がありません'],
+  similar: ['Similar colors', '유사 색상', '近い色'],
   sampled: ['Sampled pigment', '채취한 색상', '採取した色'],
   use: ['Use color', '이 색 사용', 'この色を使う'],
   used: ['Sample selected', '채취한 색을 선택했습니다', '採取した色を選びました'],
@@ -228,6 +229,6 @@ const japanese: Record<string, string> = {
   Plum: 'プラム',
 }
 export function colorLabel(lang: Language, { en, ko }: { en: string; ko: string }) {
-  const local = lang === 'ko' ? ko : lang === 'ja' ? japanese[en] : ''
+  const local = lang === 'ko' ? ko : lang === 'ja' && ko ? (japanese[en] ?? '') : ''
   return { local, full: local ? en + ' · ' + local : en }
 }

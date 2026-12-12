@@ -58,22 +58,28 @@ export class FilmFlow {
       sign = forward ? 1 : -1
     const mobility = Math.min(1, this.ticks / 8)
     const exchange = (a: number, b: number, drift: number, weight: number) => {
-      const ha = d[a],
-        hb = d[b]
+      const ia = a * stride,
+        ib = b * stride
+      const ha = d[ia],
+        hb = d[ib]
       if (ha + hb < 0.001) return
-      if (phase && ha > 0 && hb > 0 && phase[a / stride] !== phase[b / stride]) return
-      const slope = ha - hb + (bed ? bed[a] - bed[b] : 0)
+      if (phase && ha > 0 && hb > 0 && phase[a] !== phase[b]) return
+      const slope = ha - hb + (bed ? bed[ia] - bed[ib] : 0)
       const pinning = ha < 0.12 || hb < 0.12 ? 0.2 : 0.042
+      if (!drift && Math.abs(slope) <= pinning) return
       const pressure = Math.sign(slope) * Math.max(0, Math.abs(slope) - pinning)
       const flux = weight * (0.34 * pressure + drift * (drift > 0 ? ha : hb))
-      const from = flux > 0 ? a : b,
-        to = flux > 0 ? b : a
+      const from = flux > 0 ? ia : ib,
+        to = flux > 0 ? ib : ia
       const volume = Math.min(d[from] * 0.52, Math.abs(flux))
       if (volume < 0.00001) return
       const old = d[to],
         total = old + volume
-      for (let c = 1; c < stride; c++) d[to + c] += ((d[from + c] - d[to + c]) * volume) / total
-      if (phase && !old) phase[to / stride] = phase[from / stride]
+      // Two occupied cells of the same pure phase have identical fractions.
+      if (!phase || !old || phase[a] < 1) {
+        for (let c = 1; c < stride; c++) d[to + c] += ((d[from + c] - d[to + c]) * volume) / total
+      }
+      if (phase && !old) phase[flux > 0 ? b : a] = phase[flux > 0 ? a : b]
       d[to] = total
       d[from] -= volume
     }
@@ -90,18 +96,19 @@ export class FilmFlow {
       for (let col = box.left; col < box.right; col++) {
         const i = forward ? col : box.right - 1 - (col - box.left),
           k = j * this.width + i
+        const ix = this.impulseX[k],
+          iy = this.impulseY[k]
+        if (ix) this.impulseX[k] = ix * 0.86
+        if (iy) this.impulseY[k] = iy * 0.86
+        if (
+          !d[k * stride] &&
+          (col + 1 === box.right || !d[(k + sign) * stride]) &&
+          (row + 1 === box.bottom || !d[(k + sign * this.width) * stride])
+        )
+          continue
         const weight = rowWeight * edgeWeight(i, box.left, box.right, this.width)
-        if (col + 1 < box.right)
-          exchange(k * stride, (k + sign) * stride, sign * this.impulseX[k] * 0.64, weight)
-        if (row + 1 < box.bottom)
-          exchange(
-            k * stride,
-            (k + sign * this.width) * stride,
-            sign * this.impulseY[k] * 0.64,
-            weight,
-          )
-        this.impulseX[k] *= 0.86
-        this.impulseY[k] *= 0.86
+        if (col + 1 < box.right) exchange(k, k + sign, sign * ix * 0.64, weight)
+        if (row + 1 < box.bottom) exchange(k, k + sign * this.width, sign * iy * 0.64, weight)
       }
     }
     if (--this.ticks === 0) this.reset()

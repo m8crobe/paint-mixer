@@ -3,6 +3,8 @@ import { FilmFlow, type Region } from './flow'
 export const W = 680,
   H = 404
 export const VOLUME_PER_GRAM = 5000
+// The row buffers belong to the field and are reused on the next draw.
+export type Damage = Region & { rowStart: Int32Array; rowEnd: Int32Array }
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 const smooth = (x: number) => {
   const t = clamp(x)
@@ -19,7 +21,7 @@ export class Field {
   private scratch = new Float32Array(W * H)
   private phase = new Int32Array(W * H)
   readonly surface = new Float32Array(W * H * 4)
-  private bulk = new Float32Array(W * H * 4)
+  private bulk?: Float32Array
   private stale = true
   private flow = new FilmFlow(W, H)
   private blend: { target: number[]; tick: number; box: Region } | null = null
@@ -29,8 +31,10 @@ export class Field {
     const stride = this.stride + 1
     const grow = (old: Float32Array) => {
       const next = new Float32Array(W * H * stride)
-      for (let i = 0; i < W * H; i++)
+      for (let i = 0; i < W * H; i++) {
+        if (!old[i * this.stride]) continue
         for (let c = 0; c < this.stride; c++) next[i * stride + c] = old[i * this.stride + c]
+      }
       return next
     }
     this.film = grow(this.film)
@@ -41,15 +45,21 @@ export class Field {
     this.bands.push(coeff(hex))
     return stride - 1
   }
-  private raster(index: number, bulk: boolean, dest: Float32Array) {
+  private raster(index: number, bulk: boolean, dest: Float32Array, out = index * 4) {
     const k = index * this.stride,
       h = this.film[k],
       base = this.bed[k],
       total = h + base
-    const out = index * 4
     dest[out] = total
     dest[out + 1] = dest[out + 2] = dest[out + 3] = 0
     if (!total) return
+    if (!bulk && h > 0.00001 && this.phase[index] > 0) {
+      const pure = this.bands[this.phase[index] - 1]
+      dest[out + 1] = pure[0]
+      dest[out + 2] = pure[1]
+      dest[out + 3] = pure[2]
+      return
+    }
     for (let c = 1; c < this.stride; c++) {
       const fraction = bulk
         ? (this.film[k + c] * h + this.bed[k + c] * base) / total
@@ -61,6 +71,8 @@ export class Field {
     }
   }
   get data() {
+    // The diagnostic bulk view isn't needed by the interactive renderers.
+    this.bulk ??= new Float32Array(W * H * 4)
     if (this.stale) {
       for (let i = 0; i < W * H; i++) this.raster(i, true, this.bulk)
       this.stale = false
@@ -90,12 +102,12 @@ export class Field {
       ha = depth(n) * (1 - f),
       hb = depth(n + 1) * f
     if (ha + hb < 0.115) return null
-    this.raster(a, false, this.surface)
-    this.raster(b, false, this.surface)
+    // Sampling between animation frames must not change the last rendered surface.
+    const pair = new Float32Array(8)
+    this.raster(a, false, pair, 0)
+    this.raster(b, false, pair, 4)
     return hexOf(
-      [1, 2, 3].map((c) =>
-        reflect((ha * this.surface[a * 4 + c] + hb * this.surface[b * 4 + c]) / (ha + hb)),
-      ) as RGB,
+      [1, 2, 3].map((c) => reflect((ha * pair[c] + hb * pair[4 + c]) / (ha + hb))) as RGB,
     )
   }
   pigmentMasses() {
@@ -178,34 +190,79 @@ export class Field {
     const box = this.flow.step(this.film, this.stride, this.bed, this.phase)
     if (box) this.invalidate(box.left, box.top, box.right, box.bottom)
   }
-  private dirty: { left: number; top: number; right: number; bottom: number } | null = null
+  private dirty: Region | null = null
   private invalidate(left: number, top: number, right: number, bottom: number) {
     this.stale = true
     const old = this.dirty
     this.dirty = {
-      left: Math.max(0, Math.min(old?.left ?? W, Math.floor(left) - 16)),
-      top: Math.max(0, Math.min(old?.top ?? H, Math.floor(top) - 17)),
-      right: Math.min(W, Math.max(old?.right ?? 0, Math.ceil(right) + 9)),
-      bottom: Math.min(H, Math.max(old?.bottom ?? 0, Math.ceil(bottom) + 9)),
+      left: Math.max(0, Math.min(old?.left ?? W, Math.floor(left))),
+      top: Math.max(0, Math.min(old?.top ?? H, Math.floor(top))),
+      right: Math.min(W, Math.max(old?.right ?? 0, Math.ceil(right))),
+      bottom: Math.min(H, Math.max(old?.bottom ?? 0, Math.ceil(bottom))),
     }
   }
-  takeDamage(full: boolean) {
-    const rect = full ? { left: 0, top: 0, right: W, bottom: H } : this.dirty
+  private rowStart = new Int32Array(H)
+  private rowEnd = new Int32Array(H)
+  takeDamage(full: boolean): Damage | null {
+    const box = full ? { left: 0, top: 0, right: W, bottom: H } : this.dirty
     this.dirty = null
-    if (rect)
-      for (let y = rect.top; y < rect.bottom; y++)
-        for (let x = rect.left; x < rect.right; x++) this.raster(y * W + x, false, this.surface)
-    return rect
+    if (!box) return null
+    const d = this.surface
+    // The flow solver wakes a broad region. Only shade rows containing changes,
+    // expanded for the reflected normals, oblique view and short cast shadow.
+    const left = this.rowStart.fill(W),
+      right = this.rowEnd.fill(0)
+    const rect = { left: W, top: H, right: 0, bottom: 0 }
+    for (let y = box.top; y < box.bottom; y++) {
+      let lo = W,
+        hi = -1
+      for (let x = box.left; x < box.right; x++) {
+        const i = y * W + x,
+          k = i * 4
+        const h = d[k],
+          r = d[k + 1],
+          g = d[k + 2],
+          b = d[k + 3]
+        if (!h && !this.film[i * this.stride] && !this.bed[i * this.stride]) continue
+        this.raster(i, false, d)
+        if (h === d[k] && r === d[k + 1] && g === d[k + 2] && b === d[k + 3]) continue
+        if (x < lo) lo = x
+        hi = x
+      }
+      if (full || hi < lo) continue
+      const x0 = Math.max(0, lo - 16),
+        x1 = Math.min(W, hi + 10)
+      const y0 = Math.max(0, y - 17),
+        y1 = Math.min(H, y + 10)
+      rect.left = Math.min(rect.left, x0)
+      rect.right = Math.max(rect.right, x1)
+      rect.top = Math.min(rect.top, y0)
+      rect.bottom = y1
+      for (let j = y0; j < y1; j++) {
+        left[j] = Math.min(left[j], x0)
+        right[j] = Math.max(right[j], x1)
+      }
+    }
+    if (full) return { ...box, rowStart: left.fill(0), rowEnd: right.fill(W) }
+    return rect.bottom ? { ...rect, rowStart: left, rowEnd: right } : null
   }
   clear() {
+    this.reset([])
+  }
+  private reset(initial: string[]) {
     this.flow.reset()
     this.blend = null
-    this.colors = []
-    this.bands = []
-    this.stride = 1
-    this.film = new Float32Array(W * H)
-    this.bed = new Float32Array(W * H)
-    this.scratch = new Float32Array(W * H)
+    this.colors = initial
+    this.bands = initial.map(coeff)
+    this.stride = initial.length + 1
+    if (this.film.length === W * H * this.stride) {
+      this.film.fill(0)
+      this.bed.fill(0)
+    } else {
+      this.film = new Float32Array(W * H * this.stride)
+      this.bed = new Float32Array(this.film.length)
+      this.scratch = new Float32Array(this.film.length)
+    }
     this.phase.fill(0)
     this.invalidate(0, 0, W, H)
   }
@@ -280,7 +337,7 @@ export class Field {
       }
   }
   seed() {
-    this.clear()
+    this.reset(sample.map((p) => p.hex))
     const positions = [
       { pool: [0.377, 0.368], finish: [0.343, 0.345], bead: [0.483, 0.164], beadGrams: 0.025 },
       { pool: [0.613, 0.345], finish: [0.64, 0.324], bead: [0.524, 0.15], beadGrams: 0.024 },
@@ -314,13 +371,16 @@ export class Field {
       stride = this.stride,
       data = this.film,
       acc = this.scratch
-    const x0 = Math.max(0, Math.floor(x - radius - 13)),
-      x1 = Math.min(W - 1, Math.ceil(x + radius + 13))
-    const y0 = Math.max(0, Math.floor(y - radius - 13)),
-      y1 = Math.min(H - 1, Math.ceil(y + radius + 13))
-    this.invalidate(x0, y0, x1 + 1, y1 + 1)
     const forwardX = dx / len,
       forwardY = dy / len
+    // Project the outer levelling ellipse and keep its one-cell exchange border.
+    const halfWidth = Math.hypot(32 * forwardX, 52 * forwardY) + 2
+    const halfHeight = Math.hypot(32 * forwardY, 52 * forwardX) + 2
+    const x0 = Math.max(0, Math.floor(x - halfWidth)),
+      x1 = Math.min(W - 1, Math.ceil(x + halfWidth))
+    const y0 = Math.max(0, Math.floor(y - halfHeight)),
+      y1 = Math.min(H - 1, Math.ceil(y + halfHeight))
+    this.invalidate(x0, y0, x1 + 1, y1 + 1)
     // Accumulate mass times absorption. At the boundary a parcel stays in the
     // outermost cell, so a knife stroke cannot create or discard pigment.
     for (let j = y0; j <= y1; j++) acc.fill(0, (j * W + x0) * stride, (j * W + x1 + 1) * stride)
@@ -338,14 +398,15 @@ export class Field {
           ry = j - y
         const along = (rx * forwardX + ry * forwardY) / 23
         const across = (-rx * forwardY + ry * forwardX) / radius
-        const contact = 1 - smooth((Math.hypot(across, along) - 0.42) / 0.58)
-        if (contact === 0) {
+        const distance2 = across * across + along * along
+        if (distance2 >= 1) {
           add(k, k, initialHeight)
           continue
         }
+        const contact = 1 - smooth((Math.sqrt(distance2) - 0.42) / 0.58)
         // A flat blade leaves a thin bed. Thick paint escapes toward the
         // sides and collects at the leading edge as contact pressure drops.
-        this.lift(k, 1 - Math.exp(-0.17 * len * contact))
+        if (this.bed[k]) this.lift(k, 1 - Math.exp(-0.17 * len * contact))
         this.phase[j * W + i] = -1
         const h = data[k]
         const pressure = (contact * h) / (h + 0.85)

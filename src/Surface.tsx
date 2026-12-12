@@ -152,7 +152,8 @@ export function Surface({
           lastStep = now - ((now - lastStep) % (1000 / 30))
         }
         renderer.draw()
-        c.dataset.flow = field.moving ? 'moving' : 'settled'
+        const flow = field.moving ? 'moving' : 'settled'
+        if (c.dataset.flow !== flow) c.dataset.flow = flow
         if (field.moving) frame = requestAnimationFrame(tick)
       }
       draw.current = () => {
@@ -269,9 +270,10 @@ export function Surface({
     }
   }
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const p = pos(e),
-      prev = active.current
+    const prev = active.current
+    if (!prev && tool !== 'dropper') return
     if (prev && prev.id !== e.pointerId) return
+    const p = pos(e)
     hover(p.x, p.y)
     if (!prev) return
     if (prev.mode === 'mix') {

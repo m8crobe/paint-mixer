@@ -1,3 +1,4 @@
+import { Geometry } from './geometry'
 import { Field, W, H } from './field'
 import type { Renderer } from './canvas'
 import { lightPlane, LIGHT_SIZE, LIGHT_EXTENT, LIGHT_STOPS } from './studio'
@@ -10,6 +11,7 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform highp sampler2D paint;
+uniform highp sampler2D geometry;
 uniform sampler2D studio;
 out vec4 outputColor;
 vec4 cell(ivec2 p){return texelFetch(paint,clamp(p,ivec2(0),textureSize(paint,0)-1),0);}
@@ -17,16 +19,9 @@ vec4 cell(ivec2 p){return texelFetch(paint,clamp(p,ivec2(0),textureSize(paint,0)
 float surface(float h){
  return 1.45*h/(1.+.035*h)+2.25*h/(.27+h);
 }
-float surface(ivec2 p){return surface(cell(p).r);}
+
 float heightAt(ivec2 p,float offset){
  int y=int(floor(offset));return mix(cell(p+ivec2(0,y)).r,cell(p+ivec2(0,y+1)).r,fract(offset));
-}
-vec2 slopeAt(ivec2 p){
- vec2 axes=vec2(surface(p-ivec2(6,0))-surface(p+ivec2(6,0)),
-                surface(p-ivec2(0,6))-surface(p+ivec2(0,6)))/12.;
- float nw=surface(p+ivec2(-4,-4)), ne=surface(p+ivec2(4,-4));
- float sw=surface(p+ivec2(-4,4)), se=surface(p+ivec2(4,4));
- return 2.0*mix(axes,vec2(nw+sw-ne-se,nw+ne-sw-se)/16.,.5);
 }
 vec3 toLinear(vec3 c){
  return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),greaterThan(c,vec3(.04045)));
@@ -64,13 +59,17 @@ void main(){
  vec4 a=cell(q), b=cell(q+ivec2(0,1));
  m.r=mix(a.r,b.r,f);
  m.gba=mix(a.gba*a.r,b.gba*b.r,f)/max(.000001,m.r);
- vec2 slope=mix(slopeAt(q),slopeAt(q+ivec2(0,1)),f);
+ ivec2 limit=textureSize(paint,0)-1;
+ vec4 g0=texelFetch(geometry,min(q,limit),0);
+ vec4 geom=mix(g0,texelFetch(geometry,min(q+ivec2(0,1),limit),0),f);
+ vec2 slope=geom.xy;
  vec3 n=normalize(vec3(slope,1.));
  vec3 view=normalize(vec3(0.,.28,1.));
  vec3 ray=reflect(-view,n);
  vec2 pos=(vec2(p)-vec2(textureSize(paint,0))*.5)/680.;
  vec2 hit=pos*.52+ray.xy/max(.045,ray.z);
- float env=exp2(texture(studio,.5+hit/${2 * LIGHT_EXTENT}).r*${LIGHT_STOPS}.0)-1.;
+ vec2 sources=texture(studio,.5+hit/${2 * LIGHT_EXTENT}).rg;
+ float env=exp2(mix(sources.x,sources.y,geom.z)*${LIGHT_STOPS}.0)-1.;
  float nv=clamp(dot(n,view),0.,1.);
  float fresnel=.041+.959*pow(1.-nv,5.);
  float nl=dot(n,normalize(vec3(.66,-.64,.48)));
@@ -83,9 +82,7 @@ void main(){
  vec3 lit=clamp(body*illumination*(1.-fresnel),0.,1.);
  vec3 radiance=mix(lit,vec3(1.),1.-exp(-fresnel*env));
  // Pixel coverage follows the local contact-line gradient on the plate.
- float dh=.5*length(vec2(cell(q+ivec2(1,0)).r-cell(q-ivec2(1,0)).r,
-                        cell(q+ivec2(0,1)).r-cell(q-ivec2(0,1)).r));
- float aa=clamp(.72*dh,.008,.12);
+ float aa=g0.w;
  float coverage=smoothstep(.115-aa,.115+aa,m.r);
  outputColor=vec4(mix(plate,toDisplay(radiance),coverage),1.);
 }`
@@ -124,21 +121,28 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
   gl.texImage2D(
     gl.TEXTURE_2D,
     0,
-    gl.R8,
+    gl.RG8,
     LIGHT_SIZE,
     LIGHT_SIZE,
     0,
-    gl.RED,
+    gl.RG,
     gl.UNSIGNED_BYTE,
     lightPlane,
   )
   gl.uniform1i(gl.getUniformLocation(program, 'studio'), 1)
-  gl.activeTexture(gl.TEXTURE0)
-  const texture = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, texture)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, H)
+  const makeTexture = (unit: number) => {
+    gl.activeTexture(unit)
+    const texture = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, H)
+    return texture
+  }
+  const geometry = new Geometry()
+  const slopes = makeTexture(gl.TEXTURE2)
+  gl.uniform1i(gl.getUniformLocation(program, 'geometry'), 2)
+  const texture = makeTexture(gl.TEXTURE0)
   gl.viewport(0, 0, W, H)
   gl.enable(gl.SCISSOR_TEST)
   gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W)
@@ -150,21 +154,27 @@ export function webglRenderer(canvas: HTMLCanvasElement, field: Field): Renderer
       if (!rect) return
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, rect.left)
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, rect.top)
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        rect.left,
-        rect.top,
-        rect.right - rect.left,
-        rect.bottom - rect.top,
-        gl.RGBA,
-        gl.FLOAT,
-        field.surface,
-      )
+      const upload = (unit: number, buffer: Float32Array) => {
+        gl.activeTexture(unit)
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          rect.left,
+          rect.top,
+          rect.right - rect.left,
+          rect.bottom - rect.top,
+          gl.RGBA,
+          gl.FLOAT,
+          buffer,
+        )
+      }
+      upload(gl.TEXTURE0, field.surface)
+      upload(gl.TEXTURE2, geometry.update(field.surface, rect))
       gl.scissor(rect.left, H - rect.bottom, rect.right - rect.left, rect.bottom - rect.top)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     dispose() {
+      gl.deleteTexture(slopes)
       gl.deleteTexture(lamps)
       gl.deleteTexture(texture)
       gl.deleteProgram(program)

@@ -4,7 +4,9 @@ type Place = (x: number, y: number, grams: number) => void
 // Keep bends between updates. Midpoint samples are equally spaced by arc length,
 // so a pointer event at a corner doesn't leave a larger lump there.
 function layTrail(points: Point[], length: number, grams: number, place: Place) {
-  const count = Math.max(1, Math.ceil(length / 2))
+  // Below 0.0002 g a deposit between grid cells can miss every cell.
+  // Let very fast strokes break into droplets instead of dividing indefinitely.
+  const count = Math.max(1, Math.min(Math.ceil(length / 2), Math.floor(grams / 0.0002)))
   if (count === 1) {
     const end = points[points.length - 1]
     place(end.x, end.y, grams)
@@ -54,12 +56,12 @@ export class TubeStroke {
     // A timer can run just before the next pointer event. Don't stamp a
     // stationary bead into the middle of a moving line.
     if (!this.length && elapsed - this.lastMove <= 100) return added
-    // Sparse pointer events can travel a long way within one tick. Use more
-    // of the current dose for those segments, without adding any new mass.
-    const movingTarget = Math.max(elapsed / 1000, this.placed + this.length * 0.0009)
-    const target =
-      this.length > 0 ? Math.min(movingTarget, this.doses / 10 - 0.001) : (this.doses - 1) / 10
-    if (target - this.placed >= 0.016) this.flush(target)
+    const target = this.length > 0 ? elapsed / 1000 : (this.doses - 1) / 10
+    const grams = target - this.placed
+    // Accumulate a little more paint for a long jump, but never borrow
+    // from the next interval or let high speed stall the trail.
+    if (grams >= 0.016 && (grams >= 0.08 || grams >= this.length * 0.0007))
+      this.flush(Math.min(target, this.doses / 10 - 0.001))
     return added
   }
   finish() {

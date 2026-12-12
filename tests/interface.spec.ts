@@ -258,3 +258,44 @@ test('tube draws one continuous curved trail with 1.3 g over 1200 ms', async ({ 
     await expect(page.locator('.sampled code')).toHaveText('#F20B21')
   }
 })
+
+test('an 80 ms flick leaves both renderers usable at 0.1 g', async ({ page }) => {
+  test.setTimeout(60000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.clock.install()
+  await start(page)
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click({ force: true })
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)))
+  for (const engine of ['WebGL', 'Canvas 2D']) {
+    await button('Render lab')
+    await button(engine)
+    await page.keyboard.press('Escape')
+    await button('Reset')
+    await tool(page, 'dropper').click({ force: true })
+    const c = page.locator('canvas')
+    const r = (await c.boundingBox())!
+    const move = (i: number) =>
+      page.mouse.move(
+        r.x + r.width * (0.13 + (0.74 * i) / 4),
+        r.y + r.height * (0.5 + 0.17 * Math.sin((Math.PI * i) / 2)),
+      )
+    await move(0)
+    await page.mouse.down()
+    for (let i = 1; i <= 4; i++) {
+      await page.clock.runFor(20)
+      await move(i)
+    }
+    await page.mouse.up()
+    await page.clock.runFor(1800)
+    await expect(c).toHaveAttribute('data-flow', 'settled')
+    await expect(page.locator('.weight')).toHaveText('0.1 g')
+    await tool(page, 'paint').click({ force: true })
+    await page.mouse.click(r.x + r.width * 0.5, r.y + r.height * 0.5)
+    await page.clock.runFor(1800)
+    await expect(c).toHaveAttribute('data-flow', 'settled')
+    await expect(page.locator('.weight')).toHaveText('5.1 g')
+  }
+  expect(errors).toEqual([])
+})

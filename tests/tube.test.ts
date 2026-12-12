@@ -78,3 +78,17 @@ test('sparse 100 ms motion covers the entire path without intermediate beads', (
   assert.ok(Math.abs(field.pigmentMasses()[0].grams - 0.4) < 1e-5)
   for (let x = 136; x <= 442; x++) assert.equal(field.sampleAt(x, 194), '#F20B21', 'x=' + x)
 })
+
+test('extreme flicks leave finite heights and preserve the full tenth of a gram', () => {
+  const field = new Field()
+  const stroke = new TubeStroke({ x: 80.5, y: 202.5 }, (x, y, g) =>
+    field.deposit(x, y, '#F20B21', g),
+  )
+  stroke.update(0, 80.5, 202.5)
+  for (let i = 1; i <= 4; i++)
+    stroke.update(20 * i, 80.5 + i * 125.8, 202.5 + 68 * Math.sin((i * Math.PI) / 2))
+  stroke.finish()
+  for (let i = 0; i < 30; i++) field.advance()
+  assert.ok(field.data.every(Number.isFinite))
+  assert.ok(Math.abs(field.pigmentMasses()[0].grams - 0.1) < 1e-5)
+})

@@ -1,5 +1,9 @@
 # Paint Mixer 운영과 인수인계
 
+## v1.2.0 릴리즈
+
+색상 검색은 `feature/expanded-color-names`의 `7b11d74`에서 추가했습니다. [색상표와 비교 실험](docs/color-names.md)에 갱신 절차가 있습니다. 데이터 갱신 시 출처와 라이선스, 제외 대상, 버전이 붙은 파일 경로, 행 수와 오프라인 HTML을 함께 확인합니다. [색상 검색 시나리오](tests/names.spec.ts)는 실제 배포 경로와 파일 요청 실패를 모두 검사합니다.
+
 ## v1.1.0 릴리즈
 
 [v1.1.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.1.0)은 `feature/localized-studio`의 `3d384c2`에서 검토를 마친 앱을 사용합니다. `829a936`에서 [도구와 다국어 UI](docs/interface.md)를 구현했습니다.
@@ -37,11 +41,11 @@ PAINT_TEST_PAGES=1 npm run test:e2e
 
 ### 이전 버전으로 복구
 
-같은 수동 워크플로에서 이전에 정상 배포된 릴리즈 태그를 선택합니다. 해당 태그로 빌드와 테스트를 다시 실행한 뒤 Pages에 반영되고, 공개 주소에서 검증을 다시 수행합니다. v1.1.0 배포 후 문제가 생기면 `main`에서 태그 입력값으로 [v1.0.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.0.0)을 지정합니다. [이전 배포 검증 기록](https://github.com/m8crobe/paint-mixer/actions/runs/48851811566)
+같은 수동 워크플로에서 이전에 정상 배포된 릴리즈 태그를 선택합니다. 해당 태그로 빌드와 테스트를 다시 실행한 뒤 Pages에 반영되고, 공개 주소에서 검증을 다시 수행합니다. v1.2.0 배포 후 문제가 생기면 `main`에서 태그 입력값으로 [v1.1.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.1.0)을 지정합니다. [이전 배포 검증 기록](https://github.com/m8crobe/paint-mixer/actions/runs/48903637045)
 
 ## 코드 위치
 
 - [물감장과 조작](src/graphics/field.ts) · [투입 및 입력 이벤트](src/Surface.tsx)
 - [WebGL 2](src/graphics/webgl.ts) · [Canvas 2D](src/graphics/canvas.ts) · [공통 면광원](src/graphics/studio.ts)
-- [혼합·색 이름](src/color.ts) · [HEX·RGB와 저장 색](src/selection.ts) · [검증 시나리오](tests)
+- [혼합](src/color.ts) · [색 이름](src/colorNames.ts) · [HEX·RGB와 저장 색](src/selection.ts) · [검증 시나리오](tests)
 - [개발 일지](docs/development-log.md) · [모델과 사용 라이선스](docs/color-mixing.md)

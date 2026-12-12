@@ -2,11 +2,11 @@
 
 Paint Mixer는 물감을 놓고 섞어 나만의 색을 만드는 브라우저 작업실입니다. 실제로 만지고 있는 위치의 색을 찍거나, 배합 전체를 균일하게 섞었을 때의 색을 확인할 수 있습니다.
 
-**운영 사이트 · v1.1.0** [m8crobe.github.io/paint-mixer](https://m8crobe.github.io/paint-mixer/) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
+**운영 사이트 · v1.2.0** [m8crobe.github.io/paint-mixer](https://m8crobe.github.io/paint-mixer/) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
 
-[v1.1.0 릴리즈](https://github.com/m8crobe/paint-mixer/releases/tag/v1.1.0) · [변경 전후와 모바일 화면](docs/interface.md)
+[v1.2.0 릴리즈](https://github.com/m8crobe/paint-mixer/releases/tag/v1.2.0) · [변경 전후와 모바일 화면](docs/interface.md)
 
-![도구와 언어 선택 메뉴가 있는 Paint Mixer 작업실](docs/evidence/interface/after.png)
+![선택한 색의 유사 색상 세 가지를 보여 주는 Paint Mixer 작업실](docs/evidence/color-names.png)
 
 [초기 샘플 이미지 변화 이력](docs/graphics-comparison.md#초기-샘플의-변화)
 
@@ -16,7 +16,7 @@ Paint Mixer는 물감을 놓고 섞어 나만의 색을 만드는 브라우저 �
 - 영어·한국어·일본어와 라이트·다크 모드를 지원합니다. 설정을 바꾸는 동안 팔레트가 유지됩니다.
 - 새 물감은 표면에 한 층을 이룹니다. **Spatula**를 움직이면 닿은 자리부터 섞이고, **Mix all**은 남은 물감 전체를 섞습니다.
 - 색상환과 채도·밝기 조절, HEX·RGB 입력으로 색을 고릅니다. 최근 투입색과 직접 저장한 색은 같은 브라우저에서 다시 쓸 수 있습니다.
-- **Color picker**로 표면의 안료색을 찍고, **Mix recipe**에서 전체 배합의 예상색과 중량 비율을 확인합니다. 선택색·추출색·예상색의 코드를 복사할 수 있습니다.
+- **Color picker**로 표면의 안료색을 찍고, **Mix recipe**에서 전체 배합의 예상색과 중량 비율을 확인합니다. 선택색·추출색·예상색의 코드를 복사하거나 **유사 색상**을 펼쳐 가까운 세 색의 견본, 영문명, HEX를 비교할 수 있습니다.
 
 ## 개발 배경
 
@@ -24,7 +24,9 @@ Paint Mixer는 물감을 놓고 섞어 나만의 색을 만드는 브라우저 �
 
 ## 기술 스택과 구현
 
-React, TypeScript, Vite로 만든 정적 웹 앱입니다. WebGL 2 셰이더가 두께와 법선에 따라 반사를 계산하며 Canvas 2D로도 같은 안료장을 그립니다. 물감의 위층과 아래층에 원 안료별 질량분율을 저장합니다. 중량 가중 Kubelka–Munk 근사로 배합을 계산하고, Oklab 거리로 자체 제작한 한·영 색 표본 중 가장 가까운 이름을 찾습니다. [그래픽 실험](docs/graphics-comparison.md) · [혼합 모델과 색 데이터](docs/color-mixing.md)
+React, TypeScript, Vite로 만든 정적 웹 앱입니다. WebGL 2 셰이더가 두께와 법선에 따라 반사를 계산하며 Canvas 2D로도 같은 안료장을 그립니다. 물감의 위층과 아래층에 원 안료별 질량분율을 저장합니다. 중량 가중 Kubelka–Munk 근사로 배합을 계산합니다. [그래픽 실험](docs/graphics-comparison.md) · [혼합 모델과 색 데이터](docs/color-mixing.md)
+
+[meodai/color-names](https://github.com/meodai/color-names)의 MIT 라이선스 데이터와 기본 색상을 합친 32,024개 HEX를 브라우저에서 검색합니다. 일치하는 HEX를 우선하고 Oklab으로 추린 128개 후보를 CIEDE2000으로 정렬합니다. 후보 수 제한으로 전체 검색과 순위가 다를 수 있습니다. 번역이 없는 이름은 영어로 표시합니다. [색상명 검색과 성능 비교](docs/color-names.md)
 
 ## 주요 기술적 결정
 
@@ -32,7 +34,7 @@ React, TypeScript, Vite로 만든 정적 웹 앱입니다. WebGL 2 셰이더가 
 
 ## 테스트 및 검증
 
-v1.1.0은 Node.js 22에서 린트, 단위 테스트 28개, Chromium 시나리오 22개와 `/paint-mixer/` 경로의 프로덕션 빌드를 통과했습니다. 데스크톱 포인터, 모바일 뷰포트의 터치 입력, 두 렌더러, 투입·부분 혼합·전체 교반·추출·복사를 포함합니다. 언어와 테마 전환 전후의 혼합 결과도 비교했습니다. [브라우저 시나리오](tests) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
+v1.2.0은 Node.js 22에서 린트, 단위 테스트 33개, Chromium 시나리오 25개와 `/paint-mixer/` 경로의 프로덕션 빌드를 통과했습니다. 데스크톱 포인터, 모바일 뷰포트의 터치 입력, 두 렌더러, 투입·부분 혼합·전체 교반·추출·복사를 포함합니다. 언어·테마 전환과 색상표 로딩 실패 시 기본 39색으로 검색하는 동작도 확인했습니다. [브라우저 시나리오](tests) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
 
 로컬 실행에는 Node.js 22가 필요합니다.
 

@@ -26,9 +26,9 @@
 
 ## 색 이름과 라이선스
 
-프로젝트에서 직접 구성한 한·영 39개 색 표본을 사용한다. 입력 sRGB를 선형화한 뒤 Oklab으로 변환하고 유클리드 거리가 가장 작은 표본을 선택한다. 동률이면 표에 먼저 있는 색을 반환한다. 화면상의 명칭은 이 작은 표 안에서 가장 가까운 이름이다. 현재 샘플의 예상 색상명은 Navy다. v1.1.0에서는 한국어로 남색, 일본어로 ネイビー를 함께 표시한다. 일본어 이름은 [로컬 리소스](../src/messages.ts)에서 조회하므로 표본의 수와 거리 계산은 그대로다. Oklab 변환의 원문은 공개 도메인 및 MIT 이용 조건을 제시한다. [Oklab 원문](https://bottosson.github.io/posts/oklab/) · [색 데이터와 구현](../src/color.ts)
+v1.2.0부터 [meodai/color-names](https://github.com/meodai/color-names)의 MIT 데이터와 기존 표를 합친 32,024개 HEX에서 이름을 고른다. 일치하는 HEX를 우선하고 Oklab 후보 128개를 CIEDE2000으로 정렬한다. 색상표를 읽지 못한 경우 기존 39색 Oklab 조회를 사용한다. 시작 샘플의 결과는 `#1C1B4E`로 유지되며 대표 이름은 Navy에서 Tetsu-Kon Blue로 바뀌었다. [데이터 정제·색차 검증](color-names.md) · [Oklab 원문](https://bottosson.github.io/posts/oklab/)
 
-외부 색 이름 DB와 혼합 라이브러리를 번들에 넣지 않았다. React, React DOM, scheduler는 MIT, Lucide는 ISC와 Feather 유래 부분 MIT, DM Sans와 IBM Plex Mono는 SIL OFL 1.1이다. 배포 파일에 런타임, 서체와 Oklab의 고지를 동봉한다. TypeScript와 Playwright는 Apache-2.0, Vite는 MIT 개발 도구다. [배포용 고지](../public/third-party-notices.txt)
+React, React DOM, scheduler는 MIT, Lucide는 ISC와 Feather 유래 부분 MIT, DM Sans와 IBM Plex Mono는 SIL OFL 1.1이다. 배포 파일에 런타임, 서체, 색상표와 Oklab의 고지를 동봉한다. TypeScript와 Playwright는 Apache-2.0, Vite는 MIT 개발 도구다. [배포용 고지](../public/third-party-notices.txt)
 
 ## 레이어와 시료 채취
 

@@ -2,11 +2,11 @@
 
 Paint Mixer는 물감을 놓고 섞어 나만의 색을 만드는 브라우저 작업실입니다. 실제로 만지고 있는 위치의 색을 찍거나, 배합 전체를 균일하게 섞었을 때의 색을 확인할 수 있습니다.
 
-**운영 사이트 · v1.2.0** [m8crobe.github.io/paint-mixer](https://m8crobe.github.io/paint-mixer/) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
+**운영 사이트 · v1.2.1** [m8crobe.github.io/paint-mixer](https://m8crobe.github.io/paint-mixer/) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
 
-[v1.2.0 릴리즈](https://github.com/m8crobe/paint-mixer/releases/tag/v1.2.0) · [변경 전후와 모바일 화면](docs/interface.md)
+[v1.2.1 릴리즈](https://github.com/m8crobe/paint-mixer/releases/tag/v1.2.1) · [변경 전후와 모바일 화면](docs/interface.md)
 
-![선택한 색의 유사 색상 세 가지를 보여 주는 Paint Mixer 작업실](docs/evidence/color-names.png)
+![선택한 색의 유사 색상 세 가지를 보여 주는 Paint Mixer 작업실](docs/evidence/interaction/after/studio.png)
 
 [초기 샘플 이미지 변화 이력](docs/graphics-comparison.md#초기-샘플의-변화)
 
@@ -24,7 +24,7 @@ Paint Mixer는 물감을 놓고 섞어 나만의 색을 만드는 브라우저 �
 
 ## 기술 스택과 구현
 
-React, TypeScript, Vite로 만든 정적 웹 앱입니다. WebGL 2 셰이더가 두께와 법선에 따라 반사를 계산하며 Canvas 2D로도 같은 안료장을 그립니다. 물감의 위층과 아래층에 원 안료별 질량분율을 저장합니다. 중량 가중 Kubelka–Munk 근사로 배합을 계산합니다. [그래픽 실험](docs/graphics-comparison.md) · [혼합 모델과 색 데이터](docs/color-mixing.md)
+React, TypeScript, Vite로 만든 정적 웹 앱입니다. WebGL 2와 Canvas 2D가 표면 기울기를 공유하고, 굴곡이 큰 곳에서 반사광을 부드럽게 분산합니다. 물감의 위층과 아래층에 원 안료별 질량분율을 저장합니다. 중량 가중 Kubelka–Munk 근사로 배합을 계산합니다. [그래픽 실험](docs/graphics-comparison.md) · [혼합 모델과 색 데이터](docs/color-mixing.md)
 
 [meodai/color-names](https://github.com/meodai/color-names)의 MIT 라이선스 데이터와 기본 색상을 합친 32,024개 HEX를 브라우저에서 검색합니다. 일치하는 HEX를 우선하고 Oklab으로 추린 128개 후보를 CIEDE2000으로 정렬합니다. 후보 수 제한으로 전체 검색과 순위가 다를 수 있습니다. 번역이 없는 이름은 영어로 표시합니다. [색상명 검색과 성능 비교](docs/color-names.md)
 
@@ -34,7 +34,7 @@ React, TypeScript, Vite로 만든 정적 웹 앱입니다. WebGL 2 셰이더가 
 
 ## 테스트 및 검증
 
-v1.2.0은 Node.js 22에서 린트, 단위 테스트 33개, Chromium 시나리오 25개와 `/paint-mixer/` 경로의 프로덕션 빌드를 통과했습니다. 데스크톱 포인터, 모바일 뷰포트의 터치 입력, 두 렌더러, 투입·부분 혼합·전체 교반·추출·복사를 포함합니다. 언어·테마 전환과 색상표 로딩 실패 시 기본 39색으로 검색하는 동작도 확인했습니다. [브라우저 시나리오](tests) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
+v1.2.1은 Node.js 22에서 린트, 단위 테스트 36개, Chromium 시나리오 25개와 `/paint-mixer/` 경로의 프로덕션 빌드를 통과했습니다. 데스크톱 포인터, 모바일 뷰포트의 터치 입력, 두 렌더러, 투입·부분 혼합·전체 교반·추출·복사를 포함합니다. 소프트웨어 WebGL에서 스파출라 한 단계의 처리 시간 중앙값은 28.4 ms에서 20.0 ms로 줄었습니다. [동일 경로 실험과 한계](docs/graphics-comparison.md) · [브라우저 시나리오](tests) · [배포 상태](https://github.com/m8crobe/paint-mixer/actions/workflows/pages.yml)
 
 로컬 실행에는 Node.js 22가 필요합니다.
 

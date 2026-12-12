@@ -1,8 +1,8 @@
 # Paint Mixer 운영과 인수인계
 
-## 다음 버전 검토
+## v1.1.0 릴리즈
 
-운영 기준은 [v1.0.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.0.0)입니다. `feature/localized-studio`의 `829a936`에서 [도구와 다국어 UI](docs/interface.md)를 구현했습니다. 후보 버전은 v1.1.0으로 정리했으며 패키지 버전과 운영 태그는 유지했습니다. 검토와 승인을 거쳐 릴리즈 절차를 진행합니다.
+[v1.1.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.1.0)은 `feature/localized-studio`의 `3d384c2`에서 검토를 마친 앱을 사용합니다. `829a936`에서 [도구와 다국어 UI](docs/interface.md)를 구현했습니다.
 
 후속 커밋 `5692690`, `e2e0bd0`, `d9202e5`에서 [튜브 경로 처리](src/tube.ts)를 추가했습니다. 마우스를 누른 시간으로 투입량을 정하고 이동 거리로 분배합니다. [검증과 캡처](docs/interface.md#튜브-드래그-비교)
 
@@ -21,7 +21,7 @@ npx playwright install chromium
 PAINT_TEST_PAGES=1 npm run test:e2e
 ```
 
-테스트는 프로젝트 경로에서 첫 화면을 열고 새로고침, 마우스·터치 투입, 혼합, 채취, 복사, WebGL 폴백을 확인합니다. 시스템 Chromium을 사용할 때는 `PAINT_CHROMIUM`에 실행 파일을 지정합니다. 후보 버전의 화면은 Pages 빌드 후 `PAINT_TEST_PAGES=1 PAINT_UI_CAPTURE=1 npm run test:e2e -- interface.spec.ts`로 갱신하며, 별도 성능 실험은 `npm run compare`로 재현합니다.
+테스트는 프로젝트 경로에서 첫 화면을 열고 새로고침, 마우스·터치 투입, 혼합, 채취, 복사, WebGL 폴백을 확인합니다. 시스템 Chromium을 사용할 때는 `PAINT_CHROMIUM`에 실행 파일을 지정합니다. 인터페이스 화면은 Pages 빌드 후 `PAINT_TEST_PAGES=1 PAINT_UI_CAPTURE=1 npm run test:e2e -- interface.spec.ts`로 갱신하며, 별도 성능 실험은 `npm run compare`로 재현합니다.
 
 오프라인 HTML ZIP을 만들려면 기본 `npm run build` 후 `python3 scripts/offline.py paint-mixer-offline.zip`을 실행합니다. ZIP에 HTML과 제3자 라이선스 고지가 들어 있습니다.
 
@@ -37,7 +37,7 @@ PAINT_TEST_PAGES=1 npm run test:e2e
 
 ### 이전 버전으로 복구
 
-같은 수동 워크플로에서 이전에 정상 배포된 릴리즈 태그를 선택합니다. 해당 태그로 빌드와 테스트를 다시 실행한 뒤 Pages에 반영되고, 공개 주소에서 검증을 다시 수행합니다. v1.0.0이 최초 배포이므로 비교할 이전 운영 릴리즈는 없습니다. 첫 배포를 내려야 하면 저장소 관리자가 **Settings → Pages**에서 사이트 게시를 중지합니다. [GitHub Pages 게시 중지](https://docs.github.com/en/pages/getting-started-with-github-pages/unpublishing-a-github-pages-site)
+같은 수동 워크플로에서 이전에 정상 배포된 릴리즈 태그를 선택합니다. 해당 태그로 빌드와 테스트를 다시 실행한 뒤 Pages에 반영되고, 공개 주소에서 검증을 다시 수행합니다. v1.1.0 배포 후 문제가 생기면 `main`에서 태그 입력값으로 [v1.0.0](https://github.com/m8crobe/paint-mixer/releases/tag/v1.0.0)을 지정합니다. [이전 배포 검증 기록](https://github.com/m8crobe/paint-mixer/actions/runs/48851811566)
 
 ## 코드 위치
 
